@@ -1,25 +1,42 @@
 name: 我遇到过更离谱的
-description: 写下一个值得放进游戏的两难选择
+description: 写下一个值得放进题库的两难选择，或直接贴上造梗工坊导出的 JSON
 title: "[投稿] "
 body:
   - type: markdown
     attributes:
-      value: 请用自己的话写。这里公开可见，请去掉真实单位、个人信息和聊天截图。希望故事收录到游戏时，请注明是否同意按本项目的 MIT 许可证改编和发布。
+      value: 请用自己的话写。这里公开可见，请去掉真实姓名、学校、公司、项目和聊天截图。也可以先在游戏右上角的「造梗工坊」里试玩满意后再一键带过来。希望收录到正式题库时，请确认同意按本项目的 MIT 许可证发布。
+  - type: dropdown
+    id: pack
+    attributes:
+      label: 建议放进哪个方向题库？
+      options:
+        - 通用研途
+        - CS / AI 炼丹
+        - 生化环材搬砖
+        - 文科 / 社科田野
+        - 其他方向（欢迎在下方说明）
+    validations:
+      required: true
   - type: textarea
     id: story
     attributes:
       label: 当时发生了什么？你有哪些选择？
-      description: 可以直接粘贴游戏里的投稿草稿。只想到开头也欢迎。
-      placeholder: 例：一个审稿人想删第三节，另一个想把它扩写一倍……
+      description: 只想到开头也欢迎。
+      placeholder: 例：国庆第一天刚检完票，值班师弟发来显微镜照片，细胞旁边长出了一片很精神的黑点……
     validations:
       required: true
   - type: textarea
     id: twist
     attributes:
       label: 后来呢？
-      description: 可以是真事的改编，也可以是你设想的结局。想不到就留空。
+      description: 可以是真事的改编，也可以是你设想的反转结局。想不到就留空。
+  - type: textarea
+    id: json
+    attributes:
+      label: 造梗工坊导出的 JSON（选填）
+      description: 如果你是从游戏里「造梗工坊」跳过来的，这里会自动填好，直接提交就行。
   - type: input
     id: credit
     attributes:
       label: 收录时希望怎样署名？
-      description: 可用昵称或写不署名。公开 Issue 仍会显示你的 GitHub 账号。
+      description: 可填昵称或 GitHub ID，游戏内会标注「梗源 @署名」。公开 Issue 仍会显示你的 GitHub 账号。

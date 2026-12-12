@@ -1,18 +1,39 @@
 # 给 GradSim 写一个梗
 
-**一句话就能开始。** 在 Issues 选择「我遇到过更离谱的」，写下当时的选择和后来发生的事。还不知道结局也能投稿。请把真实的人名、学校、公司、项目、文件路径、联系方式和聊天截图去掉。写你有权分享的原创文字。
+**不写代码也能投稿。** 打开游戏右上角的「造梗工坊」，填完直接试玩，满意后点「去 GitHub 投稿」，系统会自动把文案和校验好的 JSON 带进 Issue。也可以直接在 [Issues](https://github.com/wu-make/GradSim/issues/new?template=story.yml) 留下一段经历，暂时想不到结局也没关系。
 
-## 想提交 PR
+请务必去掉真实姓名、学校、公司、项目、文件路径、联系方式和聊天截图，并确认投稿内容可按本项目的 [MIT 许可证](LICENSE) 改编与发布。
 
-1. 最简单的改动是给 events.json 的 office 数组添加一个对象。JSON 字段用英文双引号，数组项之间加逗号，末尾不要留逗号。请勿在 JSON 里写脚本。
-2. 运行 `node check.mjs --examples`。再用本地 HTTP 服务打开 index.html 试玩，确认手机能读完文案。PR 只改源文件，维护者发版前统一运行 `node build.mjs`。
-3. PR 写明新事件 ID、玩法差异和测试方式。若是新结局，给一组局号、天赋和按键顺序。提交前请确认贡献内容可以按本项目的 [MIT 许可证](LICENSE) 发布。
+## 题库目录结构
 
-下面是一道可以放进 office 的完整题目。
+所有事件按学科方向放在 `packs/` 下，互不干扰：
+
+- `packs/index.json`：题库清单与推荐局号（`GRAD` / `LAB` / `CELL` / `CITE`）
+- `packs/core.json`：通用研途与职场（基础必选包）
+- `packs/cs.json`：CS / AI 炼丹
+- `packs/biochem.json`：生化环材搬砖
+- `packs/humanities.json`：文科 / 社科田野
+
+如果想新增一整个专业方向（例如医学规培、法学、经管、纯打工人），照着 `packs/biochem.json` 新建一个文件，再登记到 `packs/index.json` 即可。
+
+## 提交 PR 的步骤
+
+1. 最省事的改法是给对应方向（如 `packs/biochem.json`）的 `office` 数组加一道职场题，或在游戏「造梗工坊」里填好后点「复制 JSON」。
+2. 填上可选字段 `"author": "你的GitHubID或昵称"`，收录后游戏卡片和图鉴会显示 `梗源 @你的ID`。
+3. 本地运行校验：
+
+```sh
+node check.mjs
+```
+
+再用静态服务（`python -m http.server 8080 --bind 127.0.0.1`）打开 `index.html` 实测手机和电脑上的阅读体验。**PR 只改源文件即可，不用手动改 `GradSim.html`**（维护者或发版工作流会统一运行 `node build.mjs`）。
+
+一道放进 `office` 的标准职场题示例：
 
 ```json
 {
   "id": "chair",
+  "author": "your-id",
   "title": "消失的椅子",
   "text": "回来一看，椅子被借去开会了。会议主题是提升员工幸福感。",
   "choices": [
@@ -23,24 +44,20 @@
 }
 ```
 
-## 要写长线，先看 arcs 中的 review
+## 写完整反转线（`arcs`）的约定
 
-- id 全库唯一，小写英文字母开头。已发布的 id 和两个分支顺序要稳定，图鉴靠它们识别旧结局。
-- 每条校园线两个 choices，职场题三个。label 写行动，effect 写属性变化。energy 为精力，cash 为存款，social 为人缘，work 为成果。每个变化为非零整数，范围 −3 至 3。
-- 每个校园选项另带 item（物件）、follow（中段）、letter（来信标题）、requires（一个属性门槛）、ending（结尾）。follow 里 title、text、keep、drop 分别为标题、情境、继续、放下。后两者的数值由引擎统一处理。
-- ending.name 尽量短于 12 字，ending.story 建议 100 字以内，给结局图留白。读一遍检查是否有前因、复现和反转。别让所有方向都靠发财、猝死和梦醒收尾。
-- 一个 PR 聚焦一条故事。无障碍改进、修错字、给已有关卡找一条没想到的通关路线同样欢迎。
+- `id` 全库唯一，小写英文字母开头。已发布的 `id` 和两个选项顺序不要改动，图鉴和老存档靠它们定位。
+- 每条校园线固定 2 个 `choices`，每道职场题固定 3 个。`effect` 只能使用 `energy`（精力）、`cash`（存款）、`social`（人缘）、`work`（成果），每个变化为非零整数，范围 `−3` 到 `3`。
+- 校园分支包含 `item`（物件）、`follow`（研二中段）、`letter`（一年后来信标题）、`requires`（单项属性门槛）、`ending`（结局）。
+- `ending.name` 尽量不超过 12 字，`ending.story` 建议 110 字以内，给海报留出呼吸感。避免所有故事都靠发财、猝死或梦醒收尾。
+- 职场题可配 `bonus`（`needs` 写 `主线id-0` 或 `主线id-1`），玩家保留对应旧物时就会触发隐藏选项 D。
+- `pairs` 的 `needs` 写两个来自不同主线的旧物编号，两件同时保留时最后一回合会多出一封双线隐藏来信。
 
-## 两条线怎么碰到一起
+## 自动检查与浏览器测试
 
-物件编号由校园线 id、连字符和选项下标组成。比如 `manual-0` 是第一项的冷启动手册。
+提交 PR 后，GitHub Actions 会自动运行 `node check.mjs` 和 Playwright 浏览器测试，并把数值平衡与新结局复现局号贴到 PR 评论里。
 
-- 职场题可以添加 `bonus`，里面写 `needs`（一个物件编号）、`label` 和 `effect`。玩家保留该物件才会看到选项 D。
-- `pairs` 中的 `needs` 是两个来自不同故事的物件编号。两件都在时，最后一回合会多出一封信。请检查这两件东西是否真的缺一不可。
-
-## 测一下按钮
-
-如果修改了界面，可在仓库根目录运行下面的命令。测试会启动一个临时的本地服务，使用全新浏览器上下文，不会动你自己的存档。
+如果改了前端界面，可以在本地跑一遍浏览器测试：
 
 ```sh
 npm install --no-save --package-lock=false playwright

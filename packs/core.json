@@ -1,4 +1,5 @@
 {
+  "id": "core",
   "talents": [
     {
       "id": "hair",
@@ -38,88 +39,6 @@
     }
   ],
   "arcs": [
-    {
-      "id": "gpu",
-      "title": "显存还差 2 MB",
-      "text": "凌晨两点，训练跑到 99% 才爆显存。师姐发来一张排班表，下一次轮到你是下周三凌晨两点。",
-      "choices": [
-        {
-          "label": "把模型拆小，今晚就跑完",
-          "effect": {"energy": -2, "work": 2},
-          "item": "缩水的模型",
-          "follow": {
-            "title": "大模型回来了",
-            "text": "小模型的准确率只差半个点。师姐盯着那张表看了半天，问你能不能把它塞进门口的旧手机。",
-            "keep": "借三台旧手机实测",
-            "drop": "只交大模型的图"
-          },
-          "letter": "门口的手机来电",
-          "requires": {"work": 5},
-          "ending": {
-            "name": "口袋里的超算",
-            "story": "半年后你回校，发现门口那台旧手机还在认快递。旁边挂着你们公司刚输掉的招标结果。中标的是师姐，设备费 89 元。她问你来不来当合伙人。"
-          }
-        },
-        {
-          "label": "拉个群，把空档凑起来",
-          "effect": {"social": 2, "energy": -1},
-          "item": "显卡排班表",
-          "follow": {
-            "title": "群里出现了第 17 个闹钟",
-            "text": "半夜没人用卡，白天大家一起等。你做的表被隔壁组借走了，他们在表里加了一列「临时有事」。",
-            "keep": "把临时空档做成候补队列",
-            "drop": "退出维护，专心跑自己的图"
-          },
-          "letter": "有人预约了周六上午",
-          "requires": {"social": 7},
-          "ending": {
-            "name": "请先预约作者",
-            "story": "公司要买一套算力调度系统，演示界面怎么这么眼熟？师弟把你那张表做成了产品。你想当面问问分成，系统提示你排在第 17 位。"
-          }
-        }
-      ]
-    },
-    {
-      "id": "manual",
-      "title": "师兄留下了一座山",
-      "text": "毕业师兄打包发来 38 GB 的「全部资料」。解压完只有一个文件夹，叫「这个别动」。",
-      "choices": [
-        {
-          "label": "从零跑一遍，写下每一步",
-          "effect": {"energy": -2, "work": 2},
-          "item": "冷启动手册",
-          "follow": {
-            "title": "全组唯一能跑通的人",
-            "text": "新生照着你的手册配环境，第一步就卡住了。你写的第一步是「打开已经配好的环境」。",
-            "keep": "请新生全程操作，自己闭嘴",
-            "drop": "帮他配好，先拿结果"
-          },
-          "letter": "新生发来一段无声录像",
-          "requires": {"energy": 3},
-          "ending": {
-            "name": "查无此人",
-            "story": "你回去做分享，前台查不到你的名字。新生早就靠手册独立开工了。你以为没人记得你，直到看见每台机器的开机画面都写着「谢谢那个忍住没帮忙的人」。"
-          }
-        },
-        {
-          "label": "请师兄吃饭，录一段讲解",
-          "effect": {"cash": -2, "social": 2},
-          "item": "饭桌录音",
-          "follow": {
-            "title": "录音里全是抽油烟机",
-            "text": "唯一听清的一句是「这里一定不要……」。师兄已经入职，回你一张照片，还是那家店。",
-            "keep": "回店里录第二期，顺便聊工作",
-            "drop": "先按旧参数跑一版"
-          },
-          "letter": "饭店老板发来续订通知",
-          "requires": {"social": 7},
-          "ending": {
-            "name": "本校首个口述史",
-            "story": "你们每次吃饭录一期，讲项目是怎么黄的。学院买了整套音频做新生教育。唯一提出版权异议的是老板，他说片头那声「加不加辣」是他的。"
-          }
-        }
-      ]
-    },
     {
       "id": "null",
       "title": "又一次，毫无显著性",
@@ -370,180 +289,83 @@
   "office": [
     {
       "id": "scope",
-      "bonus": {"needs": "review-1", "label": "拿出分歧表，问清谁在什么时候要导出", "effect": {"work":2,"social":2}},
+      "bonus": {"needs": "review-1", "label": "拿出分歧表，问清谁在什么时候要导出", "effect": {"work": 2, "social": 2}},
       "title": "验收日也是许愿日",
       "text": "需求验收会上，客户指着导出按钮说，能不能顺便把导出的表做成一个能导出的系统？",
       "choices": [
-        {
-          "label": "拿排期表，请他划掉一个旧功能",
-          "effect": {"energy": 2, "work": 1, "social": -1}
-        },
-        {
-          "label": "今晚做个能点的样子",
-          "effect": {"work": 2, "energy": -2}
-        },
-        {
-          "label": "请测试同事一起拆需求",
-          "effect": {"social": 2, "cash": -1}
-        }
-      ]
-    },
-    {
-      "id": "handover",
-      "bonus": {"needs": "manual-0", "label": "照着冷启动手册，让前辈从关机开始演示", "effect": {"work":3,"energy":1}},
-      "title": "五年的系统，半小时交接",
-      "text": "前辈把鼠标交给你，屏幕上有五个同名图标。他说千万别点错。距离他离职还有 28 分钟。",
-      "choices": [
-        {
-          "label": "把五个图标逐一演示并录屏",
-          "effect": {"work": 2, "energy": -2}
-        },
-        {
-          "label": "叫来值班组一起听",
-          "effect": {"social": 2, "energy": -1}
-        },
-        {
-          "label": "先问清值班补贴和轮休",
-          "effect": {"cash": 2, "energy": 1, "social": -1}
-        }
+        {"label": "拿排期表，请他划掉一个旧功能", "effect": {"energy": 2, "work": 1, "social": -1}},
+        {"label": "今晚做个能点的样子", "effect": {"work": 2, "energy": -2}},
+        {"label": "请测试同事一起拆需求", "effect": {"social": 2, "cash": -1}}
       ]
     },
     {
       "id": "color",
-      "bonus": {"needs": "mentor-0", "label": "把第一稿和第十一稿背靠背印在一张纸上", "effect": {"energy":3,"work":1}},
+      "bonus": {"needs": "mentor-0", "label": "把第一稿和第十一稿背靠背印在一张纸上", "effect": {"energy": 3, "work": 1}},
       "title": "还是第一版好",
       "text": "第十一稿过后，负责人终于找到了想要的颜色。你把它和第一稿叠在一起，取色器沉默了。",
       "choices": [
-        {
-          "label": "翻出第一稿，准点走人",
-          "effect": {"energy": 3}
-        },
-        {
-          "label": "做一套公共色板",
-          "effect": {"work": 2, "social": 1, "energy": -2}
-        },
-        {
-          "label": "接下另一个组的配色悬赏",
-          "effect": {"cash": 3, "energy": -1}
-        }
+        {"label": "翻出第一稿，准点走人", "effect": {"energy": 3}},
+        {"label": "做一套公共色板", "effect": {"work": 2, "social": 1, "energy": -2}},
+        {"label": "接下另一个组的配色悬赏", "effect": {"cash": 3, "energy": -1}}
       ]
     },
     {
       "id": "friday",
-      "bonus": {"needs": "gpu-1", "label": "把临时需求也塞进候补队列", "effect": {"energy":2,"social":2}},
+      "bonus": {"needs": "gpu-1", "label": "把临时需求也塞进候补队列", "effect": {"energy": 2, "social": 2}},
       "title": "周五 17:59",
       "text": "领导说只改一行。你看了一眼，这行是「本项目预计下季度交付」。",
       "choices": [
-        {
-          "label": "按原排期走，周一再聊",
-          "effect": {"energy": 3, "social": -1}
-        },
-        {
-          "label": "跟负责人拆成交付清单",
-          "effect": {"social": 2, "work": 1, "energy": -1}
-        },
-        {
-          "label": "报名周末有偿值班",
-          "effect": {"cash": 3, "energy": -2}
-        }
+        {"label": "按原排期走，周一再聊", "effect": {"energy": 3, "social": -1}},
+        {"label": "跟负责人拆成交付清单", "effect": {"social": 2, "work": 1, "energy": -1}},
+        {"label": "报名周末有偿值班", "effect": {"cash": 3, "energy": -2}}
       ]
     },
     {
       "id": "sheet",
-      "bonus": {"needs": "invoice-1", "label": "按报销流水里的工号重新匹配", "effect": {"work":2,"cash":2}},
+      "bonus": {"needs": "invoice-1", "label": "按报销流水里的工号重新匹配", "effect": {"work": 2, "cash": 2}},
       "title": "谁动了我的单元格",
       "text": "全公司同时填一张在线表格。有人按姓名排序了。只排了姓名那一列。",
       "choices": [
-        {
-          "label": "恢复历史版本并核对",
-          "effect": {"work": 2, "energy": -1}
-        },
-        {
-          "label": "组织各组认领自己的数字",
-          "effect": {"social": 3, "energy": -2}
-        },
-        {
-          "label": "趁恢复期间吃个热乎饭",
-          "effect": {"energy": 3, "cash": -1}
-        }
+        {"label": "恢复历史版本并核对", "effect": {"work": 2, "energy": -1}},
+        {"label": "组织各组认领自己的数字", "effect": {"social": 3, "energy": -2}},
+        {"label": "趁恢复期间吃个热乎饭", "effect": {"energy": 3, "cash": -1}}
       ]
     },
     {
       "id": "trip",
-      "bonus": {"needs": "course-1", "label": "问问本地饭搭子，借住一晚", "effect": {"cash":2,"energy":2}},
+      "bonus": {"needs": "course-1", "label": "问问本地饭搭子，借住一晚", "effect": {"cash": 2, "energy": 2}},
       "title": "出差标准间",
       "text": "订房页面只有两种选择。离会场 50 米的超标了 30 元，符合标准的在另一座城市。",
       "choices": [
-        {
-          "label": "自补差价，多睡两小时",
-          "effect": {"cash": -1, "energy": 3}
-        },
-        {
-          "label": "坐早班车，领交通补贴",
-          "effect": {"cash": 2, "energy": -1}
-        },
-        {
-          "label": "问参会群有没有协议价",
-          "effect": {"social": 2, "cash": 1}
-        }
+        {"label": "自补差价，多睡两小时", "effect": {"cash": -1, "energy": 3}},
+        {"label": "坐早班车，领交通补贴", "effect": {"cash": 2, "energy": -1}},
+        {"label": "问参会群有没有协议价", "effect": {"social": 2, "cash": 1}}
       ]
     },
     {
       "id": "meeting",
-      "bonus": {"needs": "mentor-1", "label": "翻出十分钟计时器，放到话筒旁边", "effect": {"energy":3,"social":1}},
+      "bonus": {"needs": "mentor-1", "label": "翻出十分钟计时器，放到话筒旁边", "effect": {"energy": 3, "social": 1}},
       "title": "同步一下",
       "text": "今天第四场会的主题是如何减少开会。主持人问有没有人愿意牵头成立专项小组。",
       "choices": [
-        {
-          "label": "把今天的结论写成一页纸",
-          "effect": {"work": 2, "energy": -1}
-        },
-        {
-          "label": "去走廊和另外两位逃兵碰头",
-          "effect": {"social": 2, "energy": 1}
-        },
-        {
-          "label": "腾出空档做内部有奖问卷",
-          "effect": {"cash": 2}
-        }
+        {"label": "把今天的结论写成一页纸", "effect": {"work": 2, "energy": -1}},
+        {"label": "去走廊和另外两位逃兵碰头", "effect": {"social": 2, "energy": 1}},
+        {"label": "腾出空档做内部有奖问卷", "effect": {"cash": 2}}
       ]
     },
     {
       "id": "meal",
-      "bonus": {"needs": "cat-1", "label": "和楼下的保洁阿姨交班，顺便蹭个饭", "effect": {"social":2,"cash":2}},
+      "bonus": {"needs": "cat-1", "label": "和楼下的保洁阿姨交班，顺便蹭个饭", "effect": {"social": 2, "cash": 2}},
       "title": "夜宵门槛",
       "text": "再坐 40 分钟就能领餐券。你打算下班，电梯门一开，正好碰到拎着外卖上来的组长。",
       "choices": [
-        {
-          "label": "大方挥手，回去跑步",
-          "effect": {"energy": 3}
-        },
-        {
-          "label": "留下收个尾，领券打包",
-          "effect": {"cash": 2, "work": 1, "energy": -1}
-        },
-        {
-          "label": "拼桌，打听隔壁组的空缺",
-          "effect": {"social": 2, "cash": -1}
-        }
+        {"label": "大方挥手，回去跑步", "effect": {"energy": 3}},
+        {"label": "留下收个尾，领券打包", "effect": {"cash": 2, "work": 1, "energy": -1}},
+        {"label": "拼桌，打听隔壁组的空缺", "effect": {"social": 2, "cash": -1}}
       ]
     }
   ],
   "pairs": [
-    {
-      "id": "lost-cat",
-      "needs": ["cat-0", "gpu-0"],
-      "letter": "门口的旧手机报了 46 次到",
-      "name": "替我打卡的同事",
-      "story": "你把识猫模型装进旧手机，教它认出橘猫。试运行一个月，行政发来表扬信，说整栋楼就你从不迟到。你这才想起，训练集里每一张猫照，背景都是你那张工牌。"
-    },
-    {
-      "id": "silent-show",
-      "needs": ["manual-1", "course-0"],
-      "letter": "一段听不清人声的节目入围了",
-      "name": "最佳环境音",
-      "story": "你把两段录音拼成毕业纪念节目，师兄的讲解一句也听不清。校友们却能凭勺子碰锅的动静，精确指出哪位阿姨在打饭。颁奖那天，阿姨对着话筒敲了两下勺子，全场起立。"
-    },
     {
       "id": "peer-review",
       "needs": ["review-1", "mentor-1"],

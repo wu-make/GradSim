@@ -1,0 +1,68 @@
+name: Build & Publish Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '发版版本号（例如 v1.1.0）'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: 验题、打包并发布离线版
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run full pack validation & simulation
+        run: |
+          node check.mjs --report > release-report.md
+          cat release-report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build standalone GradSim.html
+        run: node build.mjs
+
+      - name: Verify offline GradSim.html in Chromium
+        run: |
+          npm install --no-save --package-lock=false playwright
+          npx playwright install --with-deps chromium
+          node test/browser.cjs offline
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          cat <<'EOF' > release-notes.md
+          ## 下载即玩
+
+          下载下方附件 `GradSim.html`，双击即可在浏览器运行，无需联网或安装依赖。
+
+          在线试玩：https://wu-make.github.io/GradSim/
+
+          EOF
+          cat release-report.md >> release-notes.md
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" GradSim.html --clobber
+            gh release edit "$TAG" --notes-file release-notes.md
+          else
+            gh release create "$TAG" GradSim.html \
+              --title "GradSim $TAG" \
+              --notes-file release-notes.md
+          fi

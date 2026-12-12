@@ -1,0 +1,59 @@
+{
+  "packs": [
+    {
+      "id": "core",
+      "name": "通用研途",
+      "short": "通用",
+      "desc": "审稿、报销、组会、工位橘猫，所有方向都会踩一遍的基础坑。",
+      "file": "core.json",
+      "required": true
+    },
+    {
+      "id": "cs",
+      "name": "CS / AI 炼丹",
+      "short": "CS / AI",
+      "desc": "爆显存、祖传代码、外包标注、周五上线告警与接大模型。",
+      "file": "cs.json",
+      "default": true
+    },
+    {
+      "id": "biochem",
+      "name": "生化环材搬砖",
+      "short": "生化环材",
+      "desc": "养细胞污染、过硅胶柱、仰泳实验鼠、负八十度冰箱与中试炸锅。",
+      "file": "biochem.json",
+      "default": true
+    },
+    {
+      "id": "humanities",
+      "name": "文科 / 社科田野",
+      "short": "文科 / 社科",
+      "desc": "查重标红、田野被放鸽子、七秒问卷、旧书批注与甲方宏大叙事。",
+      "file": "humanities.json",
+      "default": true
+    }
+  ],
+  "presets": {
+    "GRAD": {
+      "label": "经典审稿局",
+      "packs": ["core", "cs"],
+      "arcs": ["review", "gpu"],
+      "office": ["handover", "trip"]
+    },
+    "LAB": {
+      "label": "橘猫算力双线局",
+      "packs": ["core", "cs"],
+      "arcs": ["cat", "gpu"]
+    },
+    "CELL": {
+      "label": "生化环材隐藏局",
+      "packs": ["core", "biochem"],
+      "arcs": ["cell", "mouse"]
+    },
+    "CITE": {
+      "label": "文科社科隐藏局",
+      "packs": ["core", "humanities"],
+      "arcs": ["plagiarism", "survey"]
+    }
+  }
+}
