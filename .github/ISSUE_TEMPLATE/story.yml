@@ -1,0 +1,25 @@
+name: 我遇到过更离谱的
+description: 写下一个值得放进游戏的两难选择
+title: "[投稿] "
+body:
+  - type: markdown
+    attributes:
+      value: 请用自己的话写。这里公开可见，请去掉真实单位、个人信息和聊天截图。希望故事收录到游戏时，请注明是否同意按本项目的 MIT 许可证改编和发布。
+  - type: textarea
+    id: story
+    attributes:
+      label: 当时发生了什么？你有哪些选择？
+      description: 可以直接粘贴游戏里的投稿草稿。只想到开头也欢迎。
+      placeholder: 例：一个审稿人想删第三节，另一个想把它扩写一倍……
+    validations:
+      required: true
+  - type: textarea
+    id: twist
+    attributes:
+      label: 后来呢？
+      description: 可以是真事的改编，也可以是你设想的结局。想不到就留空。
+  - type: input
+    id: credit
+    attributes:
+      label: 收录时希望怎样署名？
+      description: 可用昵称或写不署名。公开 Issue 仍会显示你的 GitHub 账号。
