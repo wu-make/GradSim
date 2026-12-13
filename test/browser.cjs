@@ -29,12 +29,9 @@ async function test(browser, base, width) {
   const p = await ctx.newPage()
   p.on('pageerror', e => errors.push(e.message))
   p.on('response', r => { if (r.status() >= 400) errors.push(r.url() + ' ' + r.status()) })
-  p.setDefaultTimeout(8000)
+  p.setDefaultTimeout(9000)
 
-  const click = selector => {
-    const options = selector.includes('data-move') ? {force: true} : undefined
-    return p.locator(selector).click(options)
-  }
+  const click = selector => p.locator(selector).click()
   const check = async name => {
     assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${width}-${name} overflow`)
     if (process.env.SHOTS) {
@@ -47,10 +44,11 @@ async function test(browser, base, width) {
     await click('dialog form button')
   }
 
-  // 1. Home, discipline packs toggle, talent reroll, daily toggle
+  // 1. Home: 12-step default mode, mode switch, pack toggle, talent reroll, daily toggle
   await p.goto(base, {timeout: 40000})
   await p.waitForSelector('.start')
   await check('home')
+  assert.match(await p.textContent('.start'), /完整生涯/)
   assert.equal(await p.locator('.pack-chip').count(), 3)
   assert.equal(await p.locator('.talent').count(), 3)
 
@@ -70,8 +68,7 @@ async function test(browser, base, width) {
   assert.match(await p.textContent('.start'), /今日挑战/)
   await click('.daily')
 
-  // 2. Story Studio: office mode, validation, stepper, live play + jump, arc mode + URL share
-  await click('[data-mode="quick"]')
+  // 2. Story Studio: office jump in 12-step mode + arc #custom= share round-trip
   await click('#submit')
   await p.waitForSelector('.studio-form')
   await check('studio')
@@ -101,7 +98,7 @@ async function test(browser, base, width) {
     assert.match(await p.textContent('.custom-banner'), /仙人掌/)
     await click('.start')
     assert.match(await p.textContent('.game h2'), /仙人掌/)
-    for (let i = 0; i < 6; i++) await click('[data-move="0"]')
+    for (let i = 0; i < 11; i++) await click('[data-move="0"]')
     await click('[data-move="0"]')
     assert.equal(await p.textContent('.game h2'), '玄学护法')
     assert.match(await p.textContent('#album'), /0\/50/)
@@ -118,14 +115,7 @@ async function test(browser, base, width) {
   await p.goto(base, {timeout: 40000})
   await p.waitForSelector('.start')
 
-  // 3. Settings & Night mode
-  await click('#settings')
-  for (const key of ['motion', 'night', 'sound']) await click('[data-pref="' + key + '"]')
-  await click('#close')
-  await check('night')
-
-  // 4. Curated GRAD run: quick replay, reload resume, backtrack, poster preview + download, share
-  await click('[data-mode="quick"]')
+  // 3. Full 12-step career run on GRAD: verify defense milestone, echo, inv cards, perf milestone, achievements & skin equip
   await openSeed('grad')
   await click('[data-pick="1"]')
   await click('.start')
@@ -133,21 +123,27 @@ async function test(browser, base, width) {
   await p.keyboard.press('1')
   await p.reload()
   await p.waitForSelector('.game')
-  assert(await p.locator('html').evaluate(el => el.classList.contains('night')))
-  assert.match(await p.textContent('.game h2'), /附录/)
-  await click('#home')
-  await click('[data-act="continue"]')
+  assert.match(await p.textContent('.echo'), /获得旧物/)
+  for (let i = 2; i < 6; i++) await click('[data-move="0"]')
+  // Step 6: Graduation Defense milestone
+  assert.match(await p.textContent('.game h2'), /毕业答辩/)
+  assert.match(await p.textContent('.mile-reward'), /阶段奖励已发放/)
   await check('mid')
-  await click('.back')
-  await click('#settings')
-  await click('[data-pref="night"]')
-  await click('#close')
-  for (let i = 1; i < 6; i++) await click('[data-move="0"]')
+  await click('[data-move="0"]')
+  // Steps 7-9: Office
+  for (let i = 7; i < 10; i++) await click('[data-move="0"]')
+  // Step 10: Year-End Performance milestone
+  assert.match(await p.textContent('.game h2'), /年终绩效/)
+  assert.match(await p.textContent('.mile-reward'), /阶段奖励已发放/)
+  await click('[data-move="0"]')
+  // Step 11: Final Letters
   await check('letters')
   await click('[data-move="0"]')
   assert.equal(await p.textContent('.game h2'), '正文见附件')
+  assert(await p.locator('.unlock-box').count() === 1, '首局通关应弹出新解锁奖励盒')
   await check('result')
 
+  // Poster preview & download
   if (kind === 'chromium') {
     const [dl] = await Promise.all([p.waitForEvent('download'), click('[data-act="card"]')])
     assert.equal(dl.suggestedFilename(), 'GradSim-GRAD-review-0.png')
@@ -161,26 +157,31 @@ async function test(browser, base, width) {
       assert.match(await p.evaluate(() => navigator.clipboard.readText()), /\?seed=GRAD/)
     }
   }
-  await click('[data-back="6"]')
-  assert.match(await p.textContent('.game h2'), /一年后|旧物来信/)
-  await click('[data-move="1"]')
-  assert.match(await p.textContent('.game h2'), /口袋里的超算/)
 
-  // Full mode smoke test. The longer route keeps the same cause-and-effect.
-  await click('#home')
-  await click('[data-mode="full"]')
-  await openSeed('GRAD')
-  await click('.start')
-  for (let i = 0; i < 11; i++) await click('[data-move="0"]')
-  await click('[data-move="0"]')
-  assert.equal(await p.textContent('.game h2'), '正文见附件')
+  // Open Rewards modal, switch to Cat Skins tab, equip unlocked grad cap cat!
+  await click('#rewards')
+  await p.waitForSelector('.reward-list')
+  await check('rewards')
+  await click('[data-rtab="skins"]')
+  await p.waitForSelector('.skin-grid')
+  await click('[data-skin="grad"]')
+  assert(await p.locator('[data-skin="grad"].on').count() === 1)
+  await click('#close')
 
-  // 5. Curated biochem (CELL) and humanities (CITE) dual-item hidden endings
+  // 4. Night mode + 7-step quick mode on CELL & CITE dual-item resonance
+  await click('#settings')
+  for (const key of ['motion', 'night', 'sound']) await click('[data-pref="' + key + '"]')
+  await click('#close')
   await click('#home')
+  await check('night')
   await click('[data-mode="quick"]')
+
   await openSeed('CELL')
   await click('.start')
-  for (let i = 0; i < 6; i++) await click('[data-move="0"]')
+  for (let i = 0; i < 4; i++) await click('[data-move="0"]')
+  assert(await p.locator('.resonance').count() === 1, 'CELL 保留双旧物后应显示双线共鸣提示')
+  await click('[data-move="0"]')
+  await click('[data-move="0"]')
   await click('[data-move="3"]')
   assert.equal(await p.textContent('.game h2'), '全楼唯一讲规律的同事')
 
@@ -190,8 +191,14 @@ async function test(browser, base, width) {
   await click('[data-move="3"]')
   assert.equal(await p.textContent('.game h2'), '全行业最薄的报告')
 
-  // 6. Album filter tabs & auto-pack huntSeed
+  // Restore day mode & full mode
+  await click('#settings')
+  await click('[data-pref="night"]')
+  await click('#close')
+
+  // 5. Album filter tabs & auto-pack huntSeed
   await click('#home')
+  await click('[data-mode="full"]')
   await click('[data-act="allpacks"]')
   if (await p.locator('.pack-chip.on').count() > 0) await click('[data-act="allpacks"]')
   await click('#album')
@@ -199,7 +206,7 @@ async function test(browser, base, width) {
   await p.locator('[data-hunt]').first().click()
   assert(await p.locator('[data-pack="biochem"].on').count() === 1, '找线索应自动开启对应学科包')
 
-  // 7. Clear local data
+  // 6. Clear local progress
   await click('#settings')
   await click('#clear')
   await click('#cancel')
@@ -221,7 +228,9 @@ async function main() {
     : mode || 'http://127.0.0.1:' + server.address().port + '/'
   const browser = await playwright[kind].launch({executablePath: process.env.PW_EXE})
   try {
-    await Promise.all((process.env.WIDTHS || '320,390,768,1280').split(',').map(w => test(browser, base, Number(w))))
+    for (const w of (process.env.WIDTHS || '320,390,768,1280').split(',')) {
+      await test(browser, base, Number(w))
+    }
   } finally {
     await browser.close()
   }

@@ -61,7 +61,7 @@ export function book(data) {
 
 export function reqOf(path, mode = 'full', hasTailor = false) {
   const [stat, rawMin] = Object.entries(path.requires)[0]
-  const modeBump = mode === 'full' ? (stat === 'work' ? 2 : 1) : 0
+  const modeBump = mode === 'full' ? (stat === 'work' ? 3 : stat === 'energy' ? 1 : 2) : 0
   const min = Math.max(1, rawMin + modeBump - (hasTailor ? 1 : 0))
   return {stat, min}
 }

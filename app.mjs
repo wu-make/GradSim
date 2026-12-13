@@ -44,7 +44,7 @@ const incomingMode = query.get('mode')
 const today = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10).replaceAll('-', '')
 const url = 'https://github.com/wu-make/GradSim'
 const site = 'https://wu-make.github.io/GradSim/'
-const version = 'v1.2.1'
+const version = 'v1.2.2'
 const dialog = $('dialog')
 const storageKey = 'gradsim.v1'
 
@@ -676,7 +676,7 @@ function home() {
   <div class="cards">${currentDeck.map((t, i) => `<button data-pick="${i}" aria-pressed="${activePicks.includes(i)}" class="talent ${t.rare ? 'rare' : ''}">
   ${icon(t.id)}<strong>${esc(t.name)}${t.rare ? '<span class="rtag">★ 稀有</span>' : ''}</strong><span class="radio"></span><span class="desc">${esc(t.text)}</span><span class="effects">${changes(t.effect, base)}${t.perk ? '<span class="perk-pill">' + esc(t.perk) + '</span>' : ''}</span></button>`).join('')}</div>
   <div class="launch">
-  <button class="cta start" data-act="start">${customEvent ? '开始整活局' : seed === today() ? '开始今日挑战' : mode === 'full' ? '开启 12 步完整生涯' : '开始速通模拟'} ${arrow}</button>
+  <button class="cta start" data-act="start">${customEvent ? '开始整活局' : seed === today() ? '开始今日挑战' : mode === 'full' ? '开始完整生涯' : '开始速通模拟'} ${arrow}</button>
   <button class="plain daily" data-act="daily">${seed === today() ? '切换随机局' : '每日一局'} <small>${seed === today() ? '↻' : today().slice(4, 6) + '/' + today().slice(-2)}</small></button>
   </div>
   </section>`
@@ -688,10 +688,14 @@ function handleEndingProgress(g) {
   lastRunEndingKey = key
   recentUnlocks = []
 
+  if (g.ending.custom) {
+    beep([523, 659, 784, 1047])
+    return
+  }
   const prevRare = new Set(unlockedRareIds())
   const beforeDouble = hasDoubleTalent()
   let newEnding = false
-  if (!g.ending.custom && !found.includes(g.ending.id)) {
+  if (!found.includes(g.ending.id)) {
     found.push(g.ending.id)
     save(storageKey, found)
     newEnding = true

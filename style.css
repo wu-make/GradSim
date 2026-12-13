@@ -62,7 +62,7 @@ small{font-size:14px;font-weight:500;letter-spacing:0}
 .cta{background:var(--purple);color:white;box-shadow:3px 4px var(--ink);border:var(--line);border-radius:10px;padding:10px 24px;justify-content:center;font-size:18px;text-decoration:none}
 .cta span{font:800 24px/1 system-ui}
 .start{width:100%;height:56px;font-size:20px}
-@media(hover:hover){.plain:hover,.talent:hover,.pack-chip:hover,.choice:enabled:hover,.cta:hover:enabled,#submit:hover,.skin-card:enabled:hover,.reward-teaser:hover{transform:translateY(-2px);box-shadow:var(--shadow)}.choice:enabled:hover,.history:hover{background:#f1ecff}#album:hover,#rewards:hover,#guide:hover,.back:hover{color:var(--purple)}}
+@media(hover:hover){.plain:hover,.talent:hover,.pack-chip:hover,.cta:hover:enabled,#submit:hover,.skin-card:enabled:hover,.reward-teaser:hover{transform:translateY(-2px);box-shadow:var(--shadow)}.choice:enabled:hover{box-shadow:var(--shadow);background:#f1ecff;border-color:var(--purple)}.history:hover{background:#f1ecff}#album:hover,#rewards:hover,#guide:hover,.back:hover{color:var(--purple)}}
 footer{padding:24px 3px;font:13px/1.6 monospace}
 a{color:inherit}
 .play,.play+footer{max-width:780px;margin:auto}
@@ -243,7 +243,7 @@ h1:focus,.game h2:focus{outline:none}
 html:not(.still) .game,html:not(.still) dialog[open]{animation:enter .2s ease-out}
 html:not(.still) .mascot svg{animation:drift 2s ease-in-out infinite}
 html:not(.still) .result .badge{animation:stamp .24s ease-out}
-.still *{transition:none}
+.still *{transition:none!important;animation:none!important}
 .night{--ink:#f6efdf;--purple:#c1a5ff;--line:2px solid #171525;--shadow:4px 4px #100e1a;background:#211e32;color-scheme:dark}
 .night body{background-image:linear-gradient(#e8d7ff08 1px,transparent 1px),linear-gradient(90deg,#e8d7ff08 1px,transparent 1px)}
 .night header,.night .panel,.night dialog{background:#302b46;border-color:#14111f;box-shadow:4px 5px #100d18}
@@ -254,6 +254,7 @@ html:not(.still) .result .badge{animation:stamp .24s ease-out}
 .night .talent.rare,.night .reward-card.unlocked{background:#4b3d28;border-color:#e4b243}
 .night .studio-box,.night .mile-bar{background:#383151}
 .night .seg button:not(.on){color:#fff9ed}
+.night .seg button.on,.night .tab.on{background:#7743ed;color:white}
 .night .stepper{background:#423958;border-color:#635883;color:#fff9ed}
 .night .stepper button{background:#2d2642;color:#fff9ed}
 .night .stepper.plus{background:#1d4a3a;border-color:#44b085;color:#c9fae3}
