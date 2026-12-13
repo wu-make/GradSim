@@ -261,6 +261,8 @@ for (const id of ids) {
 }
 const missingEndings = album.filter(e => !seen.has(e.id)).map(e => e.name)
 assert.deepEqual(missingEndings, [], '抽样中未触发下列结局: ' + missingEndings.join(', '))
+assert(perfGrades.S > perfGrades.B, '年终绩效评级分布异常：S 级与 B 级没有拉开')
+assert(perfGrades.B > 0, '年终绩效评级缺少 B 级路线')
 
 const reportMode = process.argv.includes('--report')
 if (reportMode) {

@@ -44,7 +44,7 @@ const incomingMode = query.get('mode')
 const today = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10).replaceAll('-', '')
 const url = 'https://github.com/wu-make/GradSim'
 const site = 'https://wu-make.github.io/GradSim/'
-const version = 'v1.2.0'
+const version = 'v1.2.1'
 const dialog = $('dialog')
 const storageKey = 'gradsim.v1'
 

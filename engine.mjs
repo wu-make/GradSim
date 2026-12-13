@@ -195,7 +195,7 @@ function evalDefense(stats, items) {
 }
 
 function evalPerformance(stats, bonusCount) {
-  if (bonusCount >= 2 || stats.work >= 7) {
+  if (bonusCount >= 2 || stats.work >= 10) {
     return {
       grade: 'S',
       title: '年终绩效 · S 级超出预期',
@@ -205,7 +205,7 @@ function evalPerformance(stats, bonusCount) {
       text: '年度复盘会上，你经手的几件事都稳稳落地，老板破天荒给了 S 档。趁离过年还有两周，你打算重点补强哪一块？'
     }
   }
-  if (bonusCount >= 1 || stats.work >= 4 || stats.social >= 6) {
+  if (bonusCount >= 1 || stats.work >= 7 || stats.social >= 8) {
     return {
       grade: 'A',
       title: '年终绩效 · A 级稳步推进',
