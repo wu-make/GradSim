@@ -13,7 +13,7 @@ function pixel(w,h,draw){
   return '<svg aria-hidden="true" viewBox="0 0 '+w+' '+h+'" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg">'+out+'</svg>'
 }
 
-export function catScene(mood='idle'){
+export function catScene(mood='idle',skin='default'){
   return pixel(151,88,(r,b,s)=>{
     // Sunset through the lab window
     b(42,7,90,62,ART_LIGHT,ART_PURPLE)
@@ -59,8 +59,8 @@ export function catScene(mood='idle'){
     }
     r(64,33,12,2);r(63,35,14,3,ART_WHITE)
     for(let i=0;i<3;i++){r(55,30+2*i,2+i*2,2,ART_PEACH);r(83-2*i,30+2*i,2+i*2,2,ART_PEACH)}
-    if(mood==='star'){
-      // Pixel sunglasses for hidden/custom endings
+    const shades = mood==='star' || skin==='star'
+    if(shades){
       r(58,41,11,6);r(75,41,11,6);r(69,43,6,2)
       r(60,42,3,2,ART_LIGHT);r(77,42,3,2,ART_LIGHT)
     }else{
@@ -69,6 +69,25 @@ export function catScene(mood='idle'){
         r(61,48,5,1,'#9482c7');r(78,48,5,1,'#9482c7')
         r(87,36,2,4,ART_BLUE);r(88,35,1,2,ART_WHITE)
       }
+    }
+    // Unlockable cat skins
+    if(skin==='grad'){
+      // Academic mortarboard cap + gold tassel
+      r(56,22,28,3);r(59,20,22,2);r(63,25,14,4);r(64,25,12,2,'#443a66')
+      r(82,24,2,6,ART_GOLD);r(81,30,4,3,ART_GOLD)
+    }else if(skin==='goggles'){
+      // Lab safety goggles resting on forehead
+      r(57,31,26,7);r(59,32,9,5,ART_BLUE);r(72,32,9,5,ART_BLUE)
+      r(60,33,3,2,ART_WHITE);r(73,33,3,2,ART_WHITE);r(68,34,4,2,ART_GOLD)
+    }else if(skin==='scholar'){
+      // Round gold scholarly glasses + star badge
+      r(59,41,10,8,ART_GOLD);r(61,42,6,6,ART_WHITE);r(63,42,3,6);r(63,42,1,1,ART_WHITE)
+      r(75,41,10,8,ART_GOLD);r(77,42,6,6,ART_WHITE);r(79,42,3,6);r(79,42,1,1,ART_WHITE)
+      r(69,44,6,1,ART_GOLD);s(51,20,ART_GOLD)
+    }else if(skin==='barista'){
+      // Cozy coral beret + stem
+      b(58,20,24,9,ART_PEACH,'#d46358');r(69,17,3,3)
+      r(124,47,2,4,ART_WHITE);r(130,48,2,3,ART_WHITE)
     }
     r(58,48,5,2,ART_PEACH);r(81,48,5,2,ART_PEACH)
     r(68,49,2,2);r(72,49,2,2);r(76,49,2,2);r(70,51,2,1);r(74,51,2,1)
@@ -86,7 +105,7 @@ export function catScene(mood='idle'){
     r(124,61,11,2);r(126,65,2,3);r(132,65,2,3);r(128,68,4,1)
     r(126,53,2,4,'#9482c7');r(128,50,2,4,'#9482c7');r(131,54,2,3,'#9482c7')
     s(18,24);s(139,22,ART_PURPLE);s(36,34,ART_PURPLE);s(11,35,ART_PEACH)
-    if(mood==='star'){s(51,19,ART_GOLD);s(128,15,ART_GOLD)}
+    if(shades||skin==='grad'){s(51,19,ART_GOLD);s(128,15,ART_GOLD)}
     b(91,0,24,14,ART_WHITE);r(95,14,5,2);r(95,16,2,2);for(let i=0;i<3;i++)r(97+5*i,6,2,2)
   })
 }
@@ -101,33 +120,37 @@ export function icon(name){
       case 'cup':b(13,10,9,8,ART_PEACH);r(15,12,5,4,ART_WHITE);b(3,8,15,13,ART_PEACH,'#ec6865');r(5,10,11,2);r(7,3,2,3);r(10,1,2,3);r(13,4,2,2);break
       case 'bag':b(7,3,10,6,ART_GOLD);b(2,7,20,14,'#f19751','#c46c50');b(2,7,20,8,ART_GOLD);b(10,12,4,5,ART_WHITE);break
       case 'caffeine':
-        // Iced coffee cup with straw
         r(13,1,2,5,ART_PURPLE);b(5,5,14,4,ART_LIGHT);b(6,8,12,14,'#7a4f38','#4e3123')
         r(8,10,3,3,ART_WHITE);r(12,12,3,3,ART_BLUE);r(8,15,4,3,ART_GOLD);break
       case 'openpr':
-        // Git PR nodes and merge branch
         r(6,6,2,12);r(16,6,2,7);r(11,12,6,2);r(8,13,4,2)
         b(4,3,6,6,ART_MINT);b(4,15,6,6,ART_PURPLE);b(14,3,6,6,ART_GOLD);s(16,15);break
       case 'pipette':
-        // Lab conical flask with bubbling mint liquid
         b(9,2,6,6,ART_LIGHT);r(10,2,4,2,ART_WHITE)
         r(7,8,10,2);r(5,10,14,3);b(3,12,18,10,ART_WHITE,ART_LIGHT)
         r(5,15,14,5,ART_MINT);r(7,16,3,2,ART_WHITE);r(13,17,2,2,ART_GOLD);s(16,4);break
       case 'glove':
-        // Lab safety goggles / shield
         b(2,7,20,11,ART_BLUE,'#4ea0c8');r(4,9,7,7,ART_WHITE);r(13,9,7,7,ART_WHITE)
         r(5,10,3,2,ART_BLUE);r(14,10,3,2,ART_BLUE);r(10,11,4,2);r(2,11,2,3,ART_GOLD);r(20,11,2,3,ART_GOLD);break
       case 'quote':
-        // Open book with golden bookmark
         b(2,4,10,16,ART_WHITE,ART_LIGHT);b(12,4,10,16,ART_WHITE,ART_LIGHT)
         r(11,5,2,14);r(4,8,5,2,ART_PURPLE);r(4,12,6,1);r(4,15,5,1)
         r(15,8,5,2,ART_PEACH);r(15,12,5,1);r(15,15,4,1);r(16,2,3,7,ART_GOLD);break
       case 'field':
-        // Field notebook + pencil
         b(3,3,15,19,ART_GOLD,'#d99c38');r(6,3,2,19);r(10,7,5,2,ART_WHITE);r(10,11,5,1);r(10,14,4,1)
         b(16,9,5,11,ART_PEACH);r(17,7,3,3,ART_WHITE);r(18,20,2,2);break
+      case 'espresso':
+        // Rare gold double-shot espresso with lightning bolt
+        b(4,7,14,14,ART_GOLD,'#d88c31');b(16,10,6,7,ART_GOLD);r(17,12,3,3,ART_WHITE)
+        r(7,9,8,2,ART_INK);r(10,12,4,2,ART_WHITE);r(8,14,5,2,ART_WHITE);r(10,16,3,2,ART_WHITE);s(7,1,ART_GOLD);break
+      case 'hamster':
+        // Rare gold overflowing backpack
+        b(6,2,12,5,ART_GOLD);b(3,6,18,16,ART_PEACH,'#d66258');b(6,12,12,8,ART_GOLD,'#d88c31')
+        r(10,8,4,3,ART_WHITE);s(16,2,ART_GOLD);break
+      case 'tailor':
+        // Rare gold scissors / academic badge
+        b(3,3,18,18,ART_GOLD,'#d88c31');r(6,7,12,2,ART_WHITE);r(6,11,9,2,ART_WHITE);r(6,15,7,2,ART_PURPLE);s(15,14,ART_WHITE);break
       case 'studio':
-        // Pixel wrench/pen sparkle for Story Studio
         b(3,5,18,15,ART_WHITE,ART_LIGHT);r(6,9,7,2,ART_PURPLE);r(6,13,11,1);r(6,16,8,1)
         b(14,2,8,8,ART_GOLD);r(17,4,2,4);r(15,6,6,2);break
       default:

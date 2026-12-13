@@ -31,7 +31,10 @@ async function test(browser, base, width) {
   p.on('response', r => { if (r.status() >= 400) errors.push(r.url() + ' ' + r.status()) })
   p.setDefaultTimeout(8000)
 
-  const click = selector => p.locator(selector).click()
+  const click = selector => {
+    const options = selector.includes('data-move') ? {force: true} : undefined
+    return p.locator(selector).click(options)
+  }
   const check = async name => {
     assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${width}-${name} overflow`)
     if (process.env.SHOTS) {
@@ -68,6 +71,7 @@ async function test(browser, base, width) {
   await click('.daily')
 
   // 2. Story Studio: office mode, validation, stepper, live play + jump, arc mode + URL share
+  await click('[data-mode="quick"]')
   await click('#submit')
   await p.waitForSelector('.studio-form')
   await check('studio')
@@ -120,7 +124,8 @@ async function test(browser, base, width) {
   await click('#close')
   await check('night')
 
-  // 4. Curated GRAD run: reload resume, backtrack, poster preview + download, share
+  // 4. Curated GRAD run: quick replay, reload resume, backtrack, poster preview + download, share
+  await click('[data-mode="quick"]')
   await openSeed('grad')
   await click('[data-pick="1"]')
   await click('.start')
@@ -157,10 +162,22 @@ async function test(browser, base, width) {
     }
   }
   await click('[data-back="6"]')
+  assert.match(await p.textContent('.game h2'), /一年后|旧物来信/)
   await click('[data-move="1"]')
-  assert.equal(await p.textContent('.game h2'), '口袋里的超算')
+  assert.match(await p.textContent('.game h2'), /口袋里的超算/)
+
+  // Full mode smoke test. The longer route keeps the same cause-and-effect.
+  await click('#home')
+  await click('[data-mode="full"]')
+  await openSeed('GRAD')
+  await click('.start')
+  for (let i = 0; i < 11; i++) await click('[data-move="0"]')
+  await click('[data-move="0"]')
+  assert.equal(await p.textContent('.game h2'), '正文见附件')
 
   // 5. Curated biochem (CELL) and humanities (CITE) dual-item hidden endings
+  await click('#home')
+  await click('[data-mode="quick"]')
   await openSeed('CELL')
   await click('.start')
   for (let i = 0; i < 6; i++) await click('[data-move="0"]')

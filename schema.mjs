@@ -1,7 +1,82 @@
 export const labels = {energy: '精力', cash: '存款', social: '人缘', work: '成果'}
 export const statKeys = ['energy', 'cash', 'social', 'work']
-export const stages = ['研一 · 上学期', '研一 · 下学期', '研二 · 组会季', '研三 · 毕业季', '入职 · 第一天', '入职 · 试用期', '一年后']
+export const statHints = {
+  energy: '防过劳 · 留退路',
+  cash: '奖学金 · 冷静金',
+  social: '师门内推 · 人脉线',
+  work: '答辩评级 · 成果线'
+}
 export const base = {energy: 5, cash: 3, social: 3, work: 0}
+
+export const STAGES_QUICK = [
+  '研一 · 上学期', '研一 · 下学期', '研二 · 组会季', '研三 · 毕业季',
+  '入职 · 第一天', '入职 · 试用期', '一年后'
+]
+export const STAGES_FULL = [
+  '研一 · 上学期', '研一 · 下学期', '研二 · 上学期',
+  '研二 · 组会季', '研二 · 下学期', '研三 · 开题季',
+  '研三 · 毕业答辩',
+  '入职 · 第一天', '入职 · 试用期', '入职 · 关键项目',
+  '入职 · 年终绩效',
+  '三年后 · 旧物来信'
+]
+export const stages = STAGES_QUICK
+
+export const RARE_TALENTS = [
+  {
+    id: 'espresso',
+    name: '咖啡续命',
+    text: '精力首次归零时，自动喝杯冰美式拉回 3 点精力（存款 −1），避免过劳。',
+    effect: {work: 1},
+    rare: true,
+    unlockAt: 3,
+    perk: '精力首次归 0 自动回 3'
+  },
+  {
+    id: 'hamster',
+    name: '仓鼠症',
+    text: '毕业答辩收拾工位时，可以把 1 件已放下的旧物偷偷塞回背包。',
+    effect: {energy: 1},
+    rare: true,
+    unlockAt: 6,
+    perk: '答辩可捡回 1 件旧物'
+  },
+  {
+    id: 'tailor',
+    name: '学术裁缝',
+    text: '所有旧物来信的属性门槛统一 −1，更容易同时凑齐多封来信。',
+    effect: {work: 1, cash: 1},
+    rare: true,
+    unlockAt: 10,
+    perk: '全旧物来信门槛 −1'
+  }
+]
+
+export const DOUBLE_TALENT_UNLOCK = 15
+
+export const CAT_SKINS = [
+  {id: 'default', name: '原味白猫', desc: '紫卫衣实验室原住民', unlockBy: null},
+  {id: 'grad', name: '学士帽猫', desc: '完成任意 1 局解锁', unlockBy: 'first_run'},
+  {id: 'star', name: '墨镜猫', desc: '单局触发 2 次旧物职场彩蛋解锁', unlockBy: 'bonus_twice'},
+  {id: 'goggles', name: '护目镜猫', desc: '完整生涯拿一次「优秀毕业」解锁', unlockBy: 'excellent_grad'},
+  {id: 'scholar', name: '博士眼镜猫', desc: 'CS / 生化环材 / 文科各通 1 结局解锁', unlockBy: 'all_packs'},
+  {id: 'barista', name: '造梗贝雷猫', desc: '在造梗工坊试玩或生成整活链接解锁', unlockBy: 'studio_maker'}
+]
+
+export const ACHIEVEMENTS = [
+  {id: 'first_run', name: '顺利出村', desc: '完成任意 1 局模拟', reward: '解锁装扮：学士帽猫'},
+  {id: 'full_clear', name: '三幕过来人', desc: '打完 1 局 12 步完整生涯', reward: '解锁海报印章：三幕全勤'},
+  {id: 'excellent_grad', name: '优秀毕业生', desc: '在毕业答辩获得「优秀毕业」评级', reward: '解锁装扮：护目镜猫'},
+  {id: 'bonus_twice', name: '抽屉里全是宝', desc: '单局触发 2 次职场金色「选项 D」', reward: '解锁装扮：墨镜猫'},
+  {id: 'first_pair', name: '暗号对上了', desc: '首次解锁任意双线隐藏结局', reward: '解锁海报印章：双线破壁'},
+  {id: 'all_packs', name: '跨学科通才', desc: '在 CS / 生化环材 / 文科各解锁 ≥1 个结局', reward: '解锁装扮：博士眼镜猫'},
+  {id: 'studio_maker', name: '带薪造梗王', desc: '在造梗工坊试玩或复制整活链接', reward: '解锁装扮：造梗贝雷猫'},
+  {id: 'collector_10', name: '十世打工人', desc: '图鉴累计收录 10 个不同结局', reward: '解锁稀有天赋「学术裁缝」'}
+]
+
+export function getStages(mode = 'full') {
+  return mode === 'quick' ? STAGES_QUICK : STAGES_FULL
+}
 
 export function normalizePackIds(manifest, selected) {
   const valid = new Set(manifest.packs.filter(p => !p.required).map(p => p.id))
@@ -9,9 +84,10 @@ export function normalizePackIds(manifest, selected) {
   return [...new Set(list)]
 }
 
-export function mergeCatalog(manifest, packsMap, optionalIds) {
+export function mergeCatalog(manifest, packsMap, optionalIds, unlockedRareIds = []) {
   const active = ['core', ...normalizePackIds(manifest, optionalIds)]
   const activeSet = new Set(active)
+  const rareSet = new Set(Array.isArray(unlockedRareIds) ? unlockedRareIds : [])
   const talents = [], arcs = [], office = [], ordinary = [], rawPairs = []
   for (const id of active) {
     const pack = packsMap[id]
@@ -21,6 +97,9 @@ export function mergeCatalog(manifest, packsMap, optionalIds) {
     for (const o of pack.office || []) office.push({...o, _pack: id})
     for (const r of pack.ordinary || []) ordinary.push({...r, _pack: id})
     for (const p of pack.pairs || []) rawPairs.push({...p, _pack: id})
+  }
+  for (const rt of RARE_TALENTS) {
+    if (rareSet.has(rt.id)) talents.push({...rt, _pack: 'core'})
   }
   const arcIds = new Set(arcs.map(a => a.id))
   const pairs = rawPairs.filter(p => p.needs.every(nid => arcIds.has(nid.slice(0, -2))))
