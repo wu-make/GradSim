@@ -452,3 +452,94 @@ h1{font-size:clamp(36px,4.4vw,55px);margin:10px 0}
  .lobby .mode-bar{display:flex}
  .show-side{padding-left:4px}
 }
+
+/* A page from the yearbook */
+:root{--lilac:#f0eaff;--card:#fffefa;--leaf:#d5f7e8;--green:#136048;--faint:#b4a6ce}
+.night{--lilac:#433661;--card:#393352;--leaf:#244b43;--green:#a3f4ce;--faint:#786d92}
+.explore,.play-tools,.channel,.stamp-header,.tree-entry,.reply,.bubble,.play-tools button,.stamp summary{display:flex;align-items:center;gap:9px}
+.explore,.play-tools,.channel{justify-content:space-between;flex-wrap:wrap}
+.explore{font-size:13px;margin:-9px 0 18px;color:var(--purple)}
+.explore button,.play-tools button{min-height:36px}
+.explore button:hover,.play-tools button:hover{text-decoration:underline}
+.play-tools{margin:16px 0 -7px;border-top:1px dashed var(--faint);padding-top:7px;color:var(--purple);font-size:14px}
+.play-tools svg,.reply svg{width:24px;height:24px;flex:none}
+.play-tools button{gap:6px}
+.chat{background:var(--lilac);border-radius:12px;padding:10px 14px;margin:12px 0 15px}
+.channel{font-size:13px;color:var(--purple);padding-bottom:6px;border-bottom:1px dashed var(--faint)}
+.channel b:before{content:"";display:inline-block;border-radius:50%;height:8px;width:8px;background:#26ae7d;margin-right:7px}
+.bubble{align-items:flex-start;margin-top:6px;line-height:1.55}
+.bubble>span{width:32px;flex:none}
+.face{display:grid;place-items:center;background:#ffde75;border:2px solid #302641;border-radius:9px;height:32px}
+.face svg{width:25px}
+.bubble small{display:block;margin-bottom:3px;color:var(--purple);font-size:12px}
+.bubble div div{background:var(--card);padding:7px 12px;border-radius:2px 12px 12px;box-shadow:0 2px #38205921}
+.mine{flex-direction:row-reverse}
+.mine small{text-align:right}
+.mine div div{background:var(--leaf);border-radius:12px 2px 12px 12px}
+.chat summary{font-size:12px;text-align:right;margin:5px 0 0}
+.chat details{margin:0}
+.reply,.runner{background:var(--leaf);color:var(--green);padding:6px 12px;font-size:14px;border-radius:10px;margin:8px 0 0}
+.runner{text-align:center;margin:0 0 12px;font-weight:bold}
+.ticket,.tree-entry{padding:14px 17px;border:var(--line);border-radius:12px;background:var(--lilac);text-align:left}
+.ticket{display:grid;gap:8px;margin:20px 0}
+.ticket b,.tree-entry b{color:var(--purple);font-size:14px}
+.ticket strong{font-size:22px;padding-bottom:8px;border-bottom:1.5px dashed var(--faint)}
+.ticket span{font-size:14px}
+.pass{width:100%;justify-content:center}
+.tree-entry{width:100%;margin-top:16px;gap:13px;box-shadow:2px 3px #251937}
+.tree-entry svg,.stamp-header svg{width:40px;flex:none}
+.tree-entry b{font-size:22px;margin-left:auto}
+.tree-entry small,.stamp-header small{display:block;font-weight:500;font-size:13px}
+.tree-intro{font-size:14px}
+.tree{margin-left:15px}
+.knot{position:relative;border-left:2px solid var(--purple);padding:0 0 20px 24px}
+.knot:last-child{border-color:transparent;padding-bottom:0}
+.knot>span{position:absolute;left:-16px;top:-2px;display:grid;place-items:center;width:30px;height:30px;border:2px solid #2f214b;background:#ffdb60;color:#382854;font:bold 13px monospace;border-radius:50%}
+.knot>b{font-size:15px;display:block;min-height:26px}
+.archive{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:16px;font-size:13px}
+.skipTree{color:var(--purple);font-size:14px;min-height:36px;margin:-5px 0 12px}
+dialog:has(.tree,.stamps) #close{position:sticky;top:0;z-index:4;background:var(--card);border-radius:50%;width:36px;height:36px;box-shadow:0 0 0 1px var(--faint)}
+.result .after a{padding:5px 9px;border-radius:7px;background:var(--gold);color:#392559;font-weight:bold}
+.branches{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));padding-top:9px}
+.branch{position:relative;border:1.5px dashed var(--faint);border-radius:10px;text-align:left;background:var(--card);padding:8px 10px;font-size:13px;line-height:1.5}
+.branch small{display:block;font-size:12px;margin-bottom:2px;color:var(--purple)}
+.branch.current,.branch.known{border:1.5px solid var(--purple);background:var(--lilac)}
+.branch.known{background:var(--leaf);border-color:var(--green)}
+.branch.known small{color:var(--green)}
+.branch:enabled:hover,.stamp summary:hover,.tree-entry:hover{outline:2px solid var(--purple);outline-offset:1px}
+#oneChange{display:block;text-align:left;width:100%;padding:10px 14px;background:#ffeca5;color:#352645;border:2px solid #332343;border-radius:12px;margin-bottom:20px;box-shadow:2px 3px #332343}
+#oneChange span{display:block;font-weight:500;margin-top:4px;font-size:14px}
+.stamp-header{padding:14px;background:var(--lilac);border-radius:12px}
+.stamp-tabs{display:flex;flex-wrap:wrap;gap:6px 9px;margin:13px 0}
+.stamp-tabs button{font-size:13px;padding:7px;border-radius:8px;min-height:36px}
+.stamp-tabs button[aria-pressed=true]{background:var(--lilac);color:var(--purple)}
+.stamps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr));align-items:start;gap:10px}
+.stamp{margin:0;border-radius:10px;border:1.5px dashed var(--faint);background:var(--card)}
+.stamp summary{padding:10px;font-size:14px;cursor:pointer;margin:0;border-radius:10px}
+.stamp summary::-webkit-details-marker{display:none}
+.stamp summary span{border-radius:50%;text-align:center;flex:none;width:32px;line-height:32px;background:var(--lilac);color:var(--purple);font-size:17px}
+.stamp summary small{margin-left:auto;font:12px monospace}
+.stamp>div{padding:0 10px 12px;font-size:13px}
+.stamp.got{background:var(--leaf);border:1.5px solid var(--green)}
+.stamp.got summary span{background:var(--gold);color:#382854;transform:rotate(-12deg);box-shadow:1px 2px #352645}
+.stamp.got summary b{color:var(--green)}
+.fresh-stamps{border-radius:8px;text-align:left;background:var(--leaf);color:var(--green);padding:9px 12px;font-size:14px;margin:0 0 10px}
+@media(max-width:620px){
+  .explore{font-size:12px;gap:0 6px;margin:-9px 0 12px}
+  .play-tools{margin-top:12px;font-size:13px}
+  .play-tools button{gap:4px;min-height:40px}
+  .play-tools svg{width:20px}
+  .chat{padding:9px;font-size:14px}
+  .bubble{gap:6px}
+  .bubble div div{padding:6px 9px}
+  .reply{font-size:13px}
+  .tree-entry{padding:10px;gap:8px;font-size:15px}
+  .tree-entry small{font-size:12px}
+  .tree-entry svg{width:32px}
+  .branches{grid-template-columns:1fr;gap:6px;padding-top:6px}
+  .branch{min-height:44px;padding:7px 8px}
+  .branch small{display:inline-block;margin-right:7px}
+  .knot{padding-left:19px}
+  .stamp-tabs{gap:5px}
+  .stamp-tabs button{font-size:12px}
+}

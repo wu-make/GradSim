@@ -12,7 +12,7 @@ function stripModule(src) {
     .replace(/^export\s+(async\s+function|function|const|let|var)\s/gm, '$1 ')
 }
 
-const files = ['schema.mjs', 'engine.mjs', 'episodes.mjs', 'art.mjs', 'studio.mjs', 'app.mjs']
+const files = ['schema.mjs', 'engine.mjs', 'journeys.mjs', 'secrets.mjs', 'scenes.mjs', 'episodes.mjs', 'art.mjs', 'studio.mjs', 'app.mjs']
 const modules = files.map(f => stripModule(read(f)))
 const script = ['"use strict";', 'globalThis.__GRADSIM_PACKS__=' + bundleData + ';', ...modules].join('\n')
 const html = read('index.html')

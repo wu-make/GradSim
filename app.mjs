@@ -4,6 +4,9 @@ import {
   normalizePackIds, mergeCatalog, decodeCustom, encodeCustom
 } from './schema.mjs'
 import {apply, draw, run, book, huntSeed, reqOf, advisor, profile, memories, memoryOf} from './engine.mjs'
+import {chooseStart, opening, markFinished, readRelay, turningPoint} from './journeys.mjs'
+import {secrets, earnedStamps} from './secrets.mjs'
+import {chatScene, chatReply} from './scenes.mjs'
 import {plays, episode} from './episodes.mjs'
 import {icon, catScene} from './art.mjs'
 import {defaultStudioDraft, wireStudio} from './studio.mjs'
@@ -45,7 +48,7 @@ const incomingMode = query.get('mode')
 const today = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10).replaceAll('-', '')
 const url = 'https://github.com/wu-make/GradSim'
 const site = 'https://wu-make.github.io/GradSim/'
-const version = 'v1.3.0'
+const version = 'v1.4.0'
 const dialog = $('dialog')
 const storageKey = 'gradsim.v1'
 
@@ -63,7 +66,17 @@ const progress = read(storageKey, [])
 const found = all.filter(e => Array.isArray(progress) && progress.includes(e.id)).map(e => e.id)
 
 const savedMeta = read(storageKey + '.meta', {})
+function newLog(src={}) {
+  const ids = values => fullData.arcs.filter(a=>Array.isArray(values)&&values.includes(a.id)).map(a=>a.id)
+  return {
+    dry:[1,2,3].includes(src?.dry)?src.dry:0,
+    seen:ids(src?.seen), recent:Array.isArray(src?.recent)?src.recent.slice(0,3).map(ids):[],
+    teacher:fullData.mentors.find(m=>m.id===src?.teacher)?.id||''
+  }
+}
 const meta = {
+  log:newLog(savedMeta.log),
+  stamps:Array.isArray(savedMeta.stamps)?[...new Set(savedMeta.stamps.filter(id=>secrets.some(s=>s.id===id)))]:[],
   ach: Array.isArray(savedMeta.ach) ? savedMeta.ach.filter(id => ACHIEVEMENTS.some(a => a.id === id)) : [],
   skin: CAT_SKINS.some(s => s.id === savedMeta.skin) ? savedMeta.skin : 'default',
   extras: Array.isArray(savedMeta.extras)?[...new Set(savedMeta.extras.filter(x=>/^(tutor|desk)-[0-3]$/.test(x)))]:[],
@@ -124,6 +137,25 @@ let seed = safeSeed(incoming) ? incoming : fresh()
 let memory='', lockedCards=null
 let roll = 0, picked = [0], moves = [], playing = false
 let data = mergeCatalog(manifest, catalog.packs, activePacks, unlockedRareIds())
+let automatic=!safeSeed(incoming)
+function suggestSeed(){
+  if(automatic&&!customEvent)seed=chooseStart(data,mode,meta.log,fresh)
+}
+suggestSeed()
+let turns=[], trails=[], counted=false, newStamps=[], stampGroup='最近'
+const boundary=()=>turns.at(-1)||0
+const replayGame=path=>run(data,seed,selectedTalents(),path,{mode,custom:customEvent,memory})
+function clearRoute(){
+  turns=[]
+  trails=[]
+  counted=false
+  newStamps=[]
+  recentUnlocks=[]
+  lastRunEndingKey=''
+}
+function relayPool(packs){
+  return mergeCatalog(manifest,catalog.packs,packs,RARE_TALENTS.map(t=>t.id))
+}
 let studioDraft = read(storageKey + '.studio', null) || defaultStudioDraft('office')
 const studioState = {branch: 0, sampleIdx: 0}
 let albumFilter = 'all'
@@ -166,7 +198,7 @@ function challengeUrl(compare=false) {
 function parseDuel(hash) {
   if(!hash.startsWith('#duel=')||hash.length>180) return null
   const [v,ids,rec,path,...rest]=hash.slice(6).split('~')
-  if(v!==version||rest.length||!ids||!path||!/^[0-6]+$/.test(path)||path.length!==getStages(mode).length)return null
+  if(![version,'v1.3.0'].includes(v)||rest.length||!ids||!path||!/^[0-6]+$/.test(path)||path.length!==getStages(mode).length)return null
   const cards=ids.split(',').map(id=>fullData.talents.find(t=>t.id===id))
   if(cards.length>2||!cards.every(Boolean)||new Set(cards).size!==cards.length)return null
   if(rec!=='-'&&!memories.some(m=>m.id===rec))return null
@@ -298,6 +330,7 @@ let saved = read(storageKey + '.run', null)
 // Preserve the choices made before the original single-step defense. The
 // three new questions have no equivalents in a 1.2 career.
 function migrateRun(old) {
+  if(old?.version==='v1.3.0')return {...old,version,turns:[],trails:[]}
   if(!/^v1\.2\.\d+$/.test(old?.version)||!Array.isArray(old.moves)||!Array.isArray(old.picked))return old
   const quick=old.mode==='quick'
   if(old.moves.length>=(quick?7:12))return null
@@ -321,9 +354,11 @@ function valid(r) {
   try {
     const pks = Array.isArray(r.packs) ? normalizePackIds(manifest, r.packs) : defaultPackIds
     const m = r.mode === 'quick' ? 'quick' : 'full'
-    const d = mergeCatalog(manifest, catalog.packs, pks, unlockedRareIds())
+    const cuts=r.turns??[]
+    if(!Array.isArray(cuts)||cuts.some((n,i)=>!Number.isInteger(n)||n<1||n>r.moves.length||n>=getStages(m).length||i&&n<=cuts[i-1]))return false
+    const d = cuts.length?relayPool(pks):mergeCatalog(manifest, catalog.packs, pks, unlockedRareIds())
     if(!Array.isArray(r.cards)||r.cards.length!==r.picked.length||new Set(r.cards).size!==r.cards.length||!r.cards.every(id=>d.talents.some(t=>t.id===id)))return false
-    if(r.memory&&!meta.learned.includes(r.memory))return false
+    if(r.memory&&(!memories.some(a=>a.id===r.memory)||(!cuts.length&&!meta.learned.includes(r.memory))))return false
     run(d,r.seed,r.cards.map(id=>d.talents.find(t=>t.id===id)),r.moves,{mode:m,memory:r.memory})
     return true
   } catch { return false }
@@ -331,11 +366,16 @@ function valid(r) {
 if (!valid(saved)) saved = null
 
 function resume() {
+  clearRoute()
+  automatic=false
   ;({seed, roll, picked, moves} = saved)
+  turns=saved.turns||[]
+  counted=!!saved.completed
+  trails=Array.isArray(saved.trails)?saved.trails.filter(p=>typeof p==='string'&&/^[0-6]{1,15}$/.test(p)).slice(-24):[]
   mode = saved.mode === 'quick' ? 'quick' : 'full'
   activePacks = Array.isArray(saved.packs) ? normalizePackIds(manifest, saved.packs) : [...defaultPackIds]
   rebuildData()
-  lockedCards=saved.cards.map(id=>data.talents.find(t=>t.id===id))
+  lockedCards=saved.cards.map(id=>fullData.talents.find(t=>t.id===id))
   memory=saved.memory||''
   duel=saved.duel?parseDuel(saved.duel):null
   target = all.find(e => e.id === saved.target) || null
@@ -392,7 +432,9 @@ dialog.onclick = e => {
 }
 $('#home').innerHTML = icon('hair') + 'GradSim'
 
-function reset(s = fresh(), goal = null, keepCustom = false) {
+function reset(s, goal = null, keepCustom = false) {
+  automatic=s===undefined
+  clearRoute()
   playing = false
   lockedCards=null
   memory=''
@@ -402,15 +444,14 @@ function reset(s = fresh(), goal = null, keepCustom = false) {
   picked = [0]
   moves = []
   target = goal
-  recentUnlocks = []
-  lastRunEndingKey = ''
   if (!keepCustom) {
     customEvent = null
     if (location.hash.startsWith('#custom=')) {
       try { history.replaceState(null, '', location.pathname + location.search) } catch {}
     }
   }
-  if (!keepCustom && manifest.presets?.[s]?.packs && !goal && !duel) {
+  suggestSeed()
+  if (!automatic && !keepCustom && manifest.presets?.[s]?.packs && !goal && !duel) {
     activePacks = normalizePackIds(manifest, manifest.presets[s].packs)
     rebuildData()
   }
@@ -433,11 +474,14 @@ $('#settings').onclick = () => {
     save(storageKey + '.prefs', prefs)
   }
   $('#clear').onclick = () => {
-    popup(`<h2>清空图鉴、成就和存档？</h2><p>已收集的 ${found.length} 个结局、${meta.ach.length} 个成就、番外、回忆、最近一局和造梗草稿都会删除。此操作无法撤销。</p><div class="actions"><button class="plain" id="cancel">取消</button><button class="cta" id="confirm">确认清空</button></div>`)
+    popup(`<h2>清空图鉴、成就和存档？</h2><p>已收集的 ${found.length} 个结局、${meta.ach.length} 个里程碑、${meta.stamps.length} 个隐藏成就、探索记录、番外、回忆、最近一局和造梗草稿都会删除。此操作无法撤销。</p><div class="actions"><button class="plain" id="cancel">取消</button><button class="cta" id="confirm">确认清空</button></div>`)
     $('#cancel').onclick = () => dialog.close()
     $('#confirm').onclick = () => {
       found.length = 0
       meta.ach.length = 0
+      meta.stamps=[]
+      meta.log=newLog()
+      stampGroup='最近'
       meta.skin = 'default'
       meta.runs = 0
       meta.extras=[]
@@ -467,6 +511,8 @@ $('#guide').onclick = () => {
   <p><b>经典速通（7 步）</b>：2 件旧物 + 2 道职场题，适合一两分钟快速刷图鉴。</p>
   <p><b>奖励机制</b>：精力归 0 再耗精力会因熬夜买外卖扣 1 点存款；收集满 3 / 6 / 10 / 15 个结局会逐步解锁稀有金色机制天赋和「双天赋开局」；完成成就还能给首页和海报的像素猫换装。</p>
   <details><summary>日常巅峰结局怎么算？</summary><p>完整生涯门槛：成果 8、精力 7、存款 6、人缘 7（速通模式分别为 6、6、5、6）。取达标属性中最高一项，均未达标也有普通生活结局。</p></details>
+  <h3>接力与改写</h3><p>做出一次选择后，点「好友接力」把下一题交给朋友。每一棒至少走一步，前棒的决定封存。命运树能回到自己走过的岔口，结局后有机会提示只差一步的来信。</p>
+  <p>普通随机局优先挑选没见过的校园故事。连续三局没有双线机会，下一次随机开局会遇到一组可配对的故事。两件旧物还得自己找。去「奖励」翻看 100 个隐藏成就的线索。</p>
   <h3>同题挑战</h3><p>同局号、模式和题库会遇到相同的校园事件。职场题随旧物而变。好友对照链接包含局号、天赋、回忆和选择，双方完成后对比共同题目。每日一局按北京时间零点更新。</p>
   <div class="preset-row">${presetLinks}</div>
   <form><input aria-label="局号" maxlength="12" pattern="[A-Za-z0-9]{1,12}" required value="${seed}"><button class="plain">按局号开局</button></form>`)
@@ -474,6 +520,127 @@ $('#guide').onclick = () => {
     btn.onclick = () => { dialog.close(); reset(btn.dataset.preset) }
   }
   $('form').onsubmit = e => { e.preventDefault(); const s = $('form input').value.toUpperCase(); dialog.close(); reset(s) }
+}
+
+function storyBody(g) {
+  const chat=customEvent?null:chatScene(g)
+  if(!chat)return `<p>${esc(g.event.text)}</p>`
+  return `<div class="chat"><div class="channel"><b>${esc(chat.name)}</b><span>${esc(chat.time)}</span></div>
+    ${chat.lines.map(([from,line],i)=>`<div class="bubble ${from==='我'?'mine':''}">
+      ${i&&from===chat.lines[i-1][0]?'<span></span>':'<span class="face">'+icon(from==='我'?'hair':from==='同门'?'bag':'chat')+'</span>'}
+      <div>${!i||from!==chat.lines[i-1][0]?'<small>'+esc(from)+'</small>':''}<div>${esc(line)}</div></div></div>`).join('')}
+    <details><summary>查看原文</summary><p>${esc(g.event.text)}</p></details></div>`
+}
+
+function stampAlbum() {
+  const groups=['最近',...new Set(secrets.map(s=>s.group))]
+  const opened=s=>meta.stamps.includes(s.id)
+  const recent=meta.stamps.map(id=>secrets.find(s=>s.id===id))
+  const list=stampGroup==='最近'?recent.slice(0,12):secrets.filter(s=>s.group===stampGroup)
+  return `<div class="stamp-header">${icon('bag')}<div><b>我的成就册　${recent.length} / 100</b><small>每次结局盖章。点开问号，偷看一条线索。</small></div></div>
+    <div class="stamp-tabs">${groups.map(k=>`<button data-group="${k}" aria-pressed="${k===stampGroup}">${k}${k==='最近'?'':' '+secrets.filter(s=>s.group===k&&opened(s)).length+'/'+secrets.filter(s=>s.group===k).length}</button>`).join('')}</div>
+    <div class="stamps">${list.map(s=>`<details class="stamp ${opened(s)?'got':''}">
+    <summary><span>${opened(s)?'★':'?'}</span><b>${opened(s)?s.name:'未发现'}</b><small>#${String(secrets.indexOf(s)+1).padStart(3,'0')}</small></summary>
+    <div>${s.hint}</div></details>`).join('')}</div>
+    ${list.length?'':'<p>第一枚章还在路上。先去「旧物」翻翻线索吧。</p>'}`
+}
+
+function openTree(g) {
+  const finished=!!g.ending
+  const limit=boundary()
+  const hint=finished?turningPoint(g,moves,limit,replayGame,found):null
+  const count=finished?moves.length:moves.length+1
+  const archived=[]
+  const inherited=moves.slice(0,limit).join('')
+  for(const path of trails.slice().reverse()){
+    if(path.length!==g.totalSteps||!path.startsWith(inherited)||path===moves.join(''))continue
+    try{
+      const prev=replayGame(Array.from(path,Number))
+      if(!archived.some(a=>a.name===prev.ending.name))archived.push({path,name:prev.ending.name})
+    }catch{ /* Ignore incompatible paths from older saves. */ }
+  }
+  const rows=Array.from({length:count},(_,i)=>{
+    const prefix=moves.slice(0,i)
+    const state=replayGame(prefix)
+    const locked=i<limit
+    const branches=state.event.choices.map((c,j)=>{
+      const current=moves[i]===j
+      const known=trails.some(p=>p.startsWith(prefix.join('')+j))
+      const status=locked?(current?'前棒':'锁定'):current?'本次':c.reason|| (known?'走过':'未走')
+      return `<button class="branch ${current?'current':known?'known':''}" data-fork="${i}-${j}" ${locked||c.reason?'disabled':''}>
+        <small>${'ABCDEF'[j]} · ${esc(status)}</small>${esc(c.item||c.label)}</button>`
+    }).join('')
+    return `<section class="knot"><span>${pad(i+1)}</span><b>${esc(state.event.title)}</b>
+      <div class="branches">${branches}</div></section>`
+  }).join('')
+  popup(`<h2>命运树</h2><p class="tree-intro">点选分支，从那里继续。紫色是这次的选择，绿色是走过的岔路。${limit?'前 '+limit+' 步由朋友决定。':''}</p>
+    ${hint?`<button id="oneChange"><b>只差一步 · ${hint.pair?'双线隐藏':'未收录的来信'} ↗</b>
+      <span>第 ${hint.i+1} 步改选「${esc(hint.label)}」，沿用后面的选择，回到收信时。</span></button>`:''}
+    ${archived.length?`<div class="archive"><b>重访这局走过的结局</b>${archived.map((a,n)=>`<button class="chip" data-revisit="${n}">↶ ${esc(a.name)}</button>`).join('')}</div>`:''}
+    ${count>4?'<button class="skipTree">跳到最后一步 ↓</button>':''}
+    <div class="tree">${rows}</div>`,true)
+  if(count>4)$('.skipTree').onclick=()=>dialog.scrollTop=dialog.scrollHeight
+  function change(path){
+    replayGame(path)
+    moves=path
+    lastRunEndingKey=''
+    newStamps=[]
+    recentUnlocks=[]
+    dialog.close()
+    render()
+    window.scrollTo(0,0)
+  }
+  if(hint)$('#oneChange').onclick=()=>change(hint.test)
+  for(const btn of dialog.querySelectorAll('[data-revisit]')){
+    btn.onclick=()=>change(Array.from(archived[btn.dataset.revisit].path,Number))
+  }
+  for(const btn of dialog.querySelectorAll('[data-fork]')) btn.onclick=()=>{
+    const [i,j]=btn.dataset.fork.split('-').map(Number)
+    if(i>=limit)change([...moves.slice(0,i),j])
+  }
+}
+
+function offerRelay(g) {
+  const code=[version,selectedTalents().map(t=>t.id).join(','),memory||'-',moves.join(''),[...turns,moves.length].join(',')].join('~')
+  const invitation='我在 GradSim 卡在了「'+g.event.title+'」。前 '+moves.length+' 步替你走了，下一步你来选！\n'+challengeUrl()+'#relay='+code
+  popup(`<h2>把人生交给朋友</h2><div class="ticket"><b>第 ${turns.length+1} 棒 → 第 ${turns.length+2} 棒</b><strong>${esc(g.event.title)}</strong>
+    <span>已走 ${moves.length} 步 · 还剩 ${g.totalSteps-moves.length} 步</span></div>
+    <p>链接里有局号、题库、天赋、回忆和选择。朋友接着玩，还能再传一棒。你这边的存档照常保留。</p>
+    <button class="cta pass" id="copyBaton">复制接力邀请 ↗</button>`)
+  $('#copyBaton').onclick=()=>copy(invitation)
+}
+
+function receiveRelay() {
+  const raw=location.hash
+  if(!raw.startsWith('#relay='))return false
+  const validQuery=safeSeed(incoming)&&incomingMode===mode&&incomingPacks===packQuery()
+  const transfer=validQuery?readRelay(raw,version,relayPool(activePacks),seed,mode):null
+  try{history.replaceState(null,'',location.pathname+location.search)}catch{}
+  if(!transfer){notify('接力链接不完整或版本不匹配，原存档已保留');return true}
+  const {game:g,cards}=transfer
+  const title='第 '+(transfer.turns.length+1)+' 棒，轮到你了'
+  popup(`<h2>${title}</h2><div class="ticket"><b>${mode==='full'?'完整生涯':'速通'} · 第 ${g.step+1} / ${g.totalSteps} 步</b>
+    <strong>${esc(g.event.title)}</strong><span>${statKeys.map(k=>labels[k]+' '+g.stats[k]).join('　')}</span></div>
+    <p>带着「${esc(cards.map(t=>t.name).join(' + '))}」${g.memory?'和回忆「'+esc(g.memory.name)+'」':''}，上一步选了「${esc(g.history.at(-1).label)}」。</p>
+    <p>前 ${g.step} 步已封存。接棒后可以继续往下选。${saved?'接棒会替换本机最近一局，图鉴和成就保留。':''}</p>
+    <div class="actions"><button class="plain" id="decline">先不接</button><button class="cta" id="accept">接棒继续 →</button></div>`)
+  $('#decline').onclick=()=>dialog.close()
+  $('#accept').onclick=()=>{
+    clearRoute()
+    clearDuel()
+    automatic=false
+    turns=transfer.turns
+    moves=transfer.moves
+    lockedCards=cards
+    picked=cards.map((_,i)=>i)
+    memory=g.memory?.id||''
+    target=null
+    playing=true
+    dialog.close()
+    render()
+    window.scrollTo(0,0)
+  }
+  return true
 }
 
 function renderRewardsModal() {
@@ -523,8 +690,9 @@ function renderRewardsModal() {
   <div class="tabs">
     <button type="button" class="tab ${rewardTab === 'talents' ? 'on' : ''}" data-rtab="talents">稀有天赋路线 <small>${unlockedRareIds().length + (hasDoubleTalent() ? 1 : 0)}/4</small></button>
     <button type="button" class="tab ${rewardTab === 'skins' ? 'on' : ''}" data-rtab="skins">猫猫装扮与成就 <small>${meta.ach.length}/${ACHIEVEMENTS.length}</small></button>
+    <button class="tab ${rewardTab==='stamps'?'on':''}" data-rtab="stamps">隐藏成就 <small>${meta.stamps.length}/100</small></button>
   </div>
-  ${rewardTab === 'talents' ? `
+  ${rewardTab==='stamps'?stampAlbum():rewardTab === 'talents' ? `
     <div class="mile-bar">
       <div class="row"><b>图鉴收录进度：${found.length} / ${DOUBLE_TALENT_UNLOCK}</b><small>${nextMilestone ? '再收 ' + (nextMilestone - found.length) + ' 个结局解锁下一项奖励' : '已解锁全部机制奖励！'}</small></div>
       <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
@@ -537,6 +705,9 @@ function renderRewardsModal() {
     <div class="ach-list">${achCards}</div>
   `}`, true)
 
+  for(const btn of dialog.querySelectorAll('[data-group]')){
+    btn.onclick=()=>{stampGroup=btn.dataset.group;renderRewardsModal()}
+  }
   for (const t of dialog.querySelectorAll('[data-rtab]')) {
     t.onclick = () => { rewardTab = t.dataset.rtab; renderRewardsModal() }
   }
@@ -643,6 +814,8 @@ function openStudio(preload = null) {
       clearDuel()
       lockedCards=null
       memory=''
+      clearRoute()
+      automatic=false
       customEvent = ev
       if (ev.pack && ev.pack !== 'core' && !activePacks.includes(ev.pack)) {
         activePacks = normalizePackIds(manifest, [...activePacks, ev.pack])
@@ -829,7 +1002,7 @@ function home() {
   const activePicks = picked.filter(i => i >= 0 && i < currentDeck.length)
 
   return `<section class="hero">
-  <div class="intro"><span class="badge">★　新学期 · 导师来信</span>
+  <div class="intro"><span class="badge">★　新学期 · 人生接力</span>
   <h1>研究生<span class="slash"> / </span>打工人<br><em>求生模拟器</em></h1>
   <p>师门里欠下的人情，毕业后还得还。</p></div>
   <div class="scene">${catScene('idle', meta.skin)}</div></section>
@@ -837,6 +1010,7 @@ function home() {
   ${customBanner(false)}
   ${sameDuel()?'<div class="duel-banner">好友的答卷已封存 · 结局揭晓后对答案<button data-act="leaveDuel">退出对照 ×</button></div>':''}
   ${!customEvent && saved && saved.moves.length < getStages(saved.mode).length ? '<button data-act="continue" class="continue">↳ 继续上次的模拟 · ' + getStages(saved.mode)[saved.moves.length] + '　' + saved.seed + ' →</button>' : ''}
+  ${!customEvent && !sameDuel() && saved?.moves.length===getStages(saved?.mode).length?'<button class="continue" data-act="lastTree">↳ 上一局的命运树 · '+saved.seed+'　改个选择试试 →</button>':''}
   ${target ? '<div class="focus">图鉴线索　' + esc(target.hint) + '</div>' : ''}
   <div class="mode-bar">
     <div class="seg mode-seg">
@@ -849,6 +1023,8 @@ function home() {
   <div class="row pack-head"><h2><i>01</i> 选学科题库 <small>含通用研途 · ${data.arcs.length} 主线 / ${totalEndings} 结局</small></h2>
   <button data-act="allpacks" class="reroll">${allOn ? '仅玩通用' : '全选方向'}</button></div>
   <div class="packs">${packChips}</div>
+  ${!customEvent?`<div class="explore"><span>${automatic?(meta.log.dry>=3?'★ 本局藏着一对旧物':'优先遇见新故事'):'指定局号'} · 已探索 ${data.arcs.filter(a=>meta.log.seen.includes(a.id)).length}/${data.arcs.length} 主线</span>
+    <button data-act="stamps">隐藏成就 ${meta.stamps.length}/100 ↗</button></div>`:''}
   <div class="row"><h2><i>02</i> 选择开局天赋 <small>${doubleOn ? '三选二 · 已解锁双天赋' : '三选一'}</small></h2>
   <button data-act="roll" class="reroll"><b>⟳</b> 换一批</button></div>
   <div class="cards">${currentDeck.map((t, i) => `<button data-pick="${i}" aria-pressed="${activePicks.includes(i)}" class="talent ${t.rare ? 'rare' : ''}">
@@ -879,7 +1055,14 @@ function handleEndingProgress(g) {
     save(storageKey, found)
     newEnding = true
   }
-  if(!saved?.completed) meta.runs++
+  if(!counted){
+    meta.runs++
+    markFinished(meta.log,opening(data,seed,mode))
+    counted=true
+  }
+  newStamps=earnedStamps(g,selectedTalents().map(t=>t.id)).filter(s=>!meta.stamps.includes(s.id))
+  meta.stamps.unshift(...newStamps.map(s=>s.id))
+  stampGroup='最近'
   if(saved){
     saved.completed=true
     save(storageKey+'.run',saved)
@@ -915,7 +1098,7 @@ function handleEndingProgress(g) {
     recentUnlocks.push(`🏆 达成成就「${a.name}」→ ${a.reward}`)
   }
 
-  if (newEnding || recentUnlocks.length) {
+  if (newEnding || recentUnlocks.length || newStamps.length) {
     beep([523, 659, 784, 1047])
     if(!persistent)notify('本机无法保存 · 仅本次有效')
   }
@@ -926,7 +1109,7 @@ function game(g) {
   let trace = []
   if (ending) {
     handleEndingProgress(g)
-    trace = history.map((_, i) => i)
+    trace = history.map((_, i) => i).slice(boundary())
   }
 
   const actTitle = act === 1 ? '第一幕 · 研途岁月' : act === 2 ? '第二幕 · 职场闯关' : '第三幕 · 命运回响'
@@ -1016,20 +1199,30 @@ function game(g) {
           : step < arcCount ? '校园事件' : '职场事件'
 
   const choiceLetters = 'ABCDEF'
+  const reply=!ending&&!customEvent?chatReply(g):''
+  const baton=turns.length?`<div class="runner">第 ${turns.length+1} 棒　前 ${boundary()} 步由朋友决定${ending?' · 接力完成！':''}</div>`:''
+  const treeButton='<button data-act="tree">'+icon('field')+' 命运树</button>'
+  const treeEntry=ending&&!customEvent?`<button class="tree-entry" data-act="tree">${icon('field')}<span>命运树 · 改写人生<small>回到岔路，看看没走过的选择</small></span><b>↗</b></button>`:''
+  const freshStamps=ending&&newStamps.length?`<button class="fresh-stamps" data-act="stamps">★ 新成就 · ${newStamps.slice(0,3).map(s=>s.name).join(' / ')}${newStamps.length>3?' 等 '+newStamps.length+' 项':''} ↗</button>`:''
+  const newStory=!ending&&step<arcCount&&!customEvent&&!meta.log.seen.includes(event.id)
 
   return `<div class="play">${customBanner(true)}${tip}
   <div class="row"><h2>${ending ? '人生结算' : stageName}</h2><small>${ending ? (g.mode === 'full' ? '完整生涯 FIN' : '速通 FIN') : `${actTitle} · ${pad(step + 1)} / ${pad(totalSteps)}`}</small></div>
   ${timeline}
+  ${baton}
   <div class="stats">${statBoxes}</div>
   ${panelForMentor(g)}
   ${echoStrip}
+  ${reply?`<div class="reply">${icon('chat')}<span>${esc(reply)}</span></div>`:''}
   <section class="panel game ${ending ? 'result' : ''}">
   <div class="mascot">${esc(progressText)} ${icon(ending ? 'hair' : event.milestone ? 'money' : step < arcCount * 2 ? 'bag' : step < finalStepIdx ? 'cup' : 'chat')}</div>
   ${ending ? `
   <span class="badge">${endingBadge}</span>${ending.author ? `<span class="etag">${ending.custom ? '编剧 · ' : '梗源 @'}${esc(ending.author)}</span>` : ''}${runBadges}
   <h2>${esc(ending.name)}</h2><p>${esc(ending.story)}</p>
+  ${freshStamps}
   ${reportHtml(g)}
-  ${!customEvent?`<div class="duo"><button data-act="compare">${icon('chat')} 发给好友对答案 ↗</button><button data-act="inherit">${icon('field')} 带回忆重开 ↗</button></div>`:''}
+  ${treeEntry}
+  ${!customEvent?`<div class="duo"><button data-act="compare">${icon('chat')} ${turns.length?'回传接力战报':'发给好友对答案'} ↗</button><button data-act="inherit">${icon('field')} 带回忆重开 ↗</button></div>`:''}
   <div class="actions"><button class="plain" data-act="card">保存结局图</button><button class="plain" data-act="share">复制战报</button><button class="plain" data-act="retry">同局重玩</button><button class="cta" data-act="new">新开一局 ${arrow}</button></div>
   ${unlockBox}
   <div class="after"><button data-act="collection">还有 ${all.length - found.length} 个结局待发现 ↗</button><button data-act="openrewards">奖励与装扮 (${meta.ach.length}/${ACHIEVEMENTS.length}) ↗</button><button data-act="openstudio">我也写个梗 ↗</button><a href="${url}" target="_blank" rel="noopener">★ GitHub Star</a></div>
@@ -1037,14 +1230,15 @@ function game(g) {
   <details class="journey"><summary>回到某一步，改写结局</summary>
   ${trace.map(i => `<button class="history" data-back="${i}"><small>${esc(history[i].stage)}</small> ${esc(history[i].label)} <b>↶ 改写</b></button>`).join('')}
   </details>` : `
-  <span class="badge">${stepBadge}</span>${packTag}${authorTag}
-  <h2>${esc(event.title)}</h2><p>${esc(event.text)}</p>
+  <span class="badge">${stepBadge}</span>${packTag}${authorTag}${newStory?'<span class="etag">初遇</span>':''}
+  <h2>${esc(event.title)}</h2>${storyBody(g)}
   ${event.milestoneReward ? `<div class="mile-reward">🎁 阶段奖励已发放：${esc(event.milestoneReward)}</div>` : ''}
   ${event.choices.map((c, i) => `<button class="choice ${c.special || i === 3 && step < finalStepIdx && !event.milestone ? 'special' : ''}" data-move="${i}" ${c.reason ? 'disabled' : ''}><i>${choiceLetters[i]}</i><span>${esc(c.label)}<small>${esc(c.item ? '获得「' + c.item + '」 · '+ labels[reqOf(c,mode,g.hasTailor).stat]+' ≥ '+reqOf(c,mode,g.hasTailor).min+(bonusLookup.has(c.pathId)?' · 职场彩蛋':'') : c.note || '')}</small></span>
     <span class="effects">${c.effect ? changes(c.effect, stats) : esc(c.reason || (c.custom ? '整活结局' : found.includes(c.id) ? '已收录' : '未收录'))}</span></button>`).join('')}
+  ${!customEvent?`<div class="play-tools">${treeButton}${step>boundary()?'<button data-act="relay">'+icon('chat')+' 好友接力 ↗</button>':'<small>选一步就能接力</small>'}</div>`:''}
   `}</section>
   ${inventoryHtml}
-  ${!ending && step ? '<button class="back" data-back="' + (step - 1) + '">↶ 回到上一步</button>' : ''}
+  ${!ending && step>boundary() ? '<button class="back" data-back="' + (step - 1) + '">↶ 回到上一步</button>' : ''}
   </div>`
 }
 
@@ -1057,7 +1251,9 @@ function render() {
   if(playing&&!lockedCards)lockedCards=selectedTalents()
   const g = playing ? run(data, seed, selectedTalents(), moves, {mode, custom: customEvent,memory}) : null
   if (playing && !customEvent) {
-    saved = {version, mode, seed, roll, memory, completed: !!(moves.length && saved?.completed), cards:lockedCards.map(t=>t.id),duel:sameDuel()?duel.hash:null, picked: [...picked], packs: [...activePacks], moves: [...moves], target: target?.id}
+    const path=moves.join('')
+    if(path)trails=[...trails.filter(p=>!path.startsWith(p)),path].slice(-24)
+    saved = {version, mode, seed, roll, memory, turns, trails, completed:counted, cards:lockedCards.map(t=>t.id),duel:sameDuel()?duel.hash:null, picked: [...picked], packs: [...activePacks], moves: [...moves], target: target?.id}
     save(storageKey + '.run', saved)
   }
   try { sessionStorage.setItem(storageKey + '.open', playing && !customEvent ? seed : '') } catch {}
@@ -1070,10 +1266,19 @@ function render() {
     if (!btn || btn.disabled) return
     const d = btn.dataset
     beep([d.back !== undefined ? 392 : 523])
+    if(d.act==='tree')return openTree(g)
+    if(d.act==='lastTree'){
+      resume()
+      render()
+      return openTree(replayGame(moves))
+    }
+    if(d.act==='relay'&&moves.length>boundary())return offerRelay(g)
+    if(d.act==='stamps'){rewardTab='stamps';stampGroup=meta.stamps.length?'最近':'旧物';return renderRewardsModal()}
     if(d.act==='mentor')return explain(g)
     if(d.act==='theatre')return showTheatre()
     if(d.act==='credits')return contributors()
     if(d.act==='leaveDuel'){clearDuel();render();return}
+    if(d.act==='compare'&&turns.length)return copy('接力完成！第 '+(turns.length+1)+' 棒把人生带到了「'+g.ending.name+'」。\n'+g.ending.story+'\n轮到你了，玩完一起对答案。\n'+challengeUrl(true))
     if(d.act==='compare')return copy('我在 GradSim 留了一份答卷，玩完再看看我们从哪一步分岔。\n'+challengeUrl(true))
     if(d.act==='inherit'){
       const next=memoryOf(g)
@@ -1087,7 +1292,7 @@ function render() {
     if (d.act === 'openrewards') return renderRewardsModal()
     if (d.act === 'openstudio') return openStudio()
     if (d.act === 'remix') return openStudio(customEvent)
-    if (d.act === 'exitcustom') return reset(fresh(), null, false)
+    if (d.act === 'exitcustom') return reset()
     if (d.act === 'jumpcustom') {
       const targetStep = mode === 'quick' ? 4 : 10
       if (customEvent?.kind === 'office' && moves.length < targetStep) {
@@ -1104,8 +1309,8 @@ function render() {
       }
       return copy('GradSim · 局号 ' + seed + '，来试试同一局能走出几种结局？\n' + challengeUrl())
     }
-    if (d.act === 'daily') return reset(seed === today() ? fresh() : today())
-    if (d.act === 'new') return reset(fresh(), null, false)
+    if (d.act === 'daily') return reset(seed === today() ? undefined : today())
+    if (d.act === 'new') return reset()
     if (d.act === 'retry') return reset(seed, target, !!customEvent)
     if (d.act === 'card') return saveCard(g).catch(() => notify('未能保存，请复制战报'))
     if (d.act === 'share') {
@@ -1120,6 +1325,7 @@ function render() {
       clearDuel()
       memory=''
       mode = d.mode === 'quick' ? 'quick' : 'full'
+      if(prefs.mode!==mode && automatic){ suggestSeed(); picked=[0];roll=0 }
       prefs.mode = mode
       save(storageKey + '.prefs', prefs)
       render()
@@ -1131,6 +1337,7 @@ function render() {
       prefs.packs = [...activePacks]
       save(storageKey + '.prefs', prefs)
       rebuildData()
+      suggestSeed()
       picked = [0]
       render()
       return
@@ -1142,6 +1349,7 @@ function render() {
       prefs.packs = [...activePacks]
       save(storageKey + '.prefs', prefs)
       rebuildData()
+      suggestSeed()
       picked = [0]
       render()
       return
@@ -1164,10 +1372,12 @@ function render() {
         picked = [idx]
       }
     }
-    if (d.act === 'start') playing = true
+    if (d.act === 'start'){ clearRoute(); playing = true }
     if (d.move !== undefined) moves = [...moves, Number(d.move)]
     if (d.back !== undefined) {
+      if(Number(d.back)<boundary())return
       moves = moves.slice(0, Number(d.back))
+      newStamps=[]
       recentUnlocks = []
       lastRunEndingKey = ''
     }
@@ -1200,6 +1410,8 @@ async function loadHashCustom() {
     const ev = await decodeCustom(token)
     lockedCards=null
     memory=''
+    clearRoute()
+    automatic=false
     customEvent = ev
     if (ev.pack && ev.pack !== 'core' && !activePacks.includes(ev.pack)) {
       activePacks = normalizePackIds(manifest, [...activePacks, ev.pack])
@@ -1217,15 +1429,18 @@ async function loadHashCustom() {
   }
 }
 
-window.addEventListener('hashchange', () => { loadHashCustom() })
+window.addEventListener('hashchange', () => {
+  if(location.hash.startsWith('#relay='))location.reload()
+  else loadHashCustom()
+})
 
 const loadedCustom = await loadHashCustom()
 if (!loadedCustom) {
   try {
-    if (saved && sessionStorage.getItem(storageKey + '.open') === saved.seed &&
+    if (!location.hash.startsWith('#relay=') && saved && sessionStorage.getItem(storageKey + '.open') === saved.seed &&
         performance.getEntriesByType('navigation')[0]?.type === 'reload') resume()
   } catch {}
   render()
-  if(!playing && Object.hasOwn(plays,query.get('play')))startSide(query.get('play'))
+  if(!receiveRelay() && !playing && Object.hasOwn(plays,query.get('play')))startSide(query.get('play'))
   if(location.hash.startsWith('#duel=')&&!duel)notify('对照链接已失效，仍可按局号游玩')
 }

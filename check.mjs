@@ -5,6 +5,9 @@ import {labels, RARE_TALENTS, mergeCatalog, validateCustomEvent, encodeCustom, d
 import {draw, run, book, huntSeed, pickArcs, reqOf} from './engine.mjs'
 import {STUDIO_EXAMPLES} from './studio.mjs'
 import {plays,episode} from './episodes.mjs'
+import {earnedStamps,secrets} from './secrets.mjs'
+import {chats,chatScene,chatReply} from './scenes.mjs'
+import {chooseStart,opening,markFinished,readRelay,turningPoint} from './journeys.mjs'
 
 const manifest = JSON.parse(readFileSync(new URL('packs/index.json', import.meta.url), 'utf8'))
 const packsMap = {}
@@ -16,6 +19,7 @@ for (const entry of manifest.packs) {
 assert(packsMap.core, '缺少基础包 packs/core.json')
 
 const ids = new Set()
+const stamped = new Set()
 function unique(id) {
   assert.match(id, /^[a-z][a-z0-9_-]*$/, '非法 ID ' + id)
   assert(!ids.has(id), '重复 ID ' + id)
@@ -216,7 +220,9 @@ for (const pair of fullData.pairs) {
   const talent = draw(sub.talents, seed + 't0', 3)[0]
   const route = pickArcs(sub, seed, 2).map(a => pair.needs.includes(a.id + '-0') ? 0 : 1)
   const moves = [...route, 0, 0, 0, 0, 3]
-  assert.equal(run(sub, seed, talent, moves, {mode: 'quick'}).ending.id, pair.id)
+  const outcome=run(sub, seed, talent, moves, {mode:'quick'})
+  assert.equal(outcome.ending.id, pair.id)
+  witness(outcome,[talent])
   drawn.add(pair.id)
   seen.set(pair.id, [seed, pairPacks.join('+') || 'core', talent.name, moves.map(x => 'ABCD'[x]).join('')])
 }
@@ -240,6 +246,9 @@ const combos = [
   ...optionalIds.map(id => ({name: id + '-full', mode: 'full', data: mergeCatalog(manifest, packsMap, [id]), count: 1500}))
 ]
 
+function witness(game,cards) {
+  for(const s of earnedStamps(game,cards.map(c=>c.id))) stamped.add(s.id)
+}
 let totalRuns = 0
 for (const combo of combos) {
   const finalStep = combo.mode === 'quick' ? 6 : 14
@@ -276,6 +285,13 @@ for (const combo of combos) {
     }
     const picked = options[random(options.length)]
     const final = run(combo.data, seed, talent, [...moves, picked], {mode: combo.mode})
+    witness(final,[talent])
+    for(let k=0;k<final.history.length;k++){
+      const h=final.history[k]
+      if(!Object.hasOwn(chats,h.key)) continue
+      const reply=chatReply({...final,history:final.history.slice(0,k+1)})
+      assert(reply&&!reply.includes('undefined'))
+    }
     assert.equal(final.ending.id, g.event.choices[picked].id)
     hits[final.ending.id] = (hits[final.ending.id] || 0) + 1
     if (!seen.has(final.ending.id)) {
@@ -285,6 +301,50 @@ for (const combo of combos) {
   }
 }
 
+// Cover rare cards, memories and dual talents with legal three-card draws.
+for(let i=0;i<600;i++){
+  const seed='EXTRA'+i
+  const cards=draw(fullWithRare.talents,seed+'t0',3).slice(0,2)
+  const replay=path=>run(fullWithRare,seed,cards,path,{mode:'full',memory:'mate'})
+  const path=[]
+  for(let k=0;k<15;k++){
+    const state=replay(path)
+    const opts=state.event.choices.flatMap((c,j)=>c.reason?[]:[j])
+    path.push(opts[random(opts.length)])
+  }
+  const g=replay(path)
+  witness(g,cards)
+  if(i<25){
+    const tip=turningPoint(g,path,0,replay,[])
+    if(tip){
+      assert.equal(tip.test.filter((v,j)=>v!==path[j]).length,1)
+      assert(replay(tip.test).event.choices.some(c=>!c.reason&&c.label===tip.letter))
+    }
+  }
+}
+assert.equal(secrets.length,100)
+for (const key of Object.keys(chats)) {
+  const event=[...fullData.arcs,...fullData.office].find(e=>e.id===key)
+  assert.equal(chatScene({event}).lines.length,2)
+  assert.equal(chats[key][5].length,event.choices.length)
+}
+assert.equal(new Set(secrets.map(s=>s.id)).size,100)
+assert.equal(new Set(secrets.map(s=>s.name)).size,100)
+assert.deepEqual(secrets.filter(s=>!stamped.has(s.id)).map(s=>s.id),[])
+for(const combo of combos){
+  const log={dry:3,seen:[],recent:[]}
+  const first=chooseStart(combo.data,combo.mode,log,()=>random(1e8).toString(36).toUpperCase())
+  const start=opening(combo.data,first,combo.mode)
+  assert(start.pair)
+  markFinished(log,start)
+  assert.equal(log.dry,0)
+  assert.deepEqual(log.seen,start.arcs)
+}
+const baton='#relay=v~espresso,hair~mate~0000~1,4'
+assert.equal(readRelay(baton,'v',fullWithRare,'GRAD','full').game.step,4)
+for(const bad of [baton+'0',baton.replace('1,4','4,4'),baton.replace('0000','0060'),baton.replace('hair','espresso'),baton.replace('mate','fake'),baton.replace('v~','old~')]){
+  assert.equal(readRelay(bad,'v',fullWithRare,'GRAD','full'),null)
+}
 for (const id of ids) {
   assert(drawn.has(id), '存在未抽到的事件、天赋或双线结局: ' + id)
 }
@@ -326,6 +386,7 @@ if (reportMode) {
     '<!-- gradsim-check-report -->',
     '### GradSim 自动验题报告',
     '',
+    '- 100 项隐藏成就均有可复现的达成路线，接力校验和命运树改写检查通过。',
     `- 番外剧场已遍历全部 ${Object.keys(plays).length*81} 条路线，覆盖 ${sideTitles.size} 个结局。`,
     `- **校验结果**：全部通过（${manifest.packs.length} 个扩展包，${fullData.talents.length} 基础天赋 + ${RARE_TALENTS.length} 稀有机制天赋，${fullData.arcs.length} 主线，${fullData.office.length} 职场题，${album.length} 结局）`,
     `- **双模式模拟**：共 ${totalRuns.toLocaleString()} 局（15 步完整生涯 + 7 步速通），全部 ${seen.size} 种结局均已触发`,
@@ -352,6 +413,7 @@ if (reportMode) {
   console.log(lines.join('\n'))
 } else {
   console.log('扩展包', manifest.packs.length, '基础天赋', fullData.talents.length, '稀有天赋', RARE_TALENTS.length, '主线', fullData.arcs.length, '职场', fullData.office.length, '结局', album.length)
+  console.log('隐藏成就',stamped.size,'/ 100 · 接力、命运树与防重复选局通过')
   console.log('模拟局数', totalRuns, '旧物彩蛋触发', bonusTriggered, '答辩评级', defenseGrades, '绩效评级', perfGrades)
   console.log('15步完整生涯达标率', Object.fromEntries(Object.entries(statHits.full).map(([k, [ok, tot]]) => [k, `${(ok * 100 / tot).toFixed(1)}%`])))
   console.log('7步速通达标率', Object.fromEntries(Object.entries(statHits.quick).map(([k, [ok, tot]]) => [k, `${(ok * 100 / tot).toFixed(1)}%`])))

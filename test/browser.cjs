@@ -14,7 +14,7 @@ const kind = process.env.BROWSER || 'chromium'
 const server = createServer((req, res) => {
   const path = new URL(req.url, 'http://localhost').pathname.slice(1) || 'index.html'
   const types = {mjs: 'text/javascript', json: 'application/json', css: 'text/css', html: 'text/html'}
-  if (!/^(index\.html|style\.css|(art|engine|schema|studio|app|episodes)\.mjs|packs\/[a-z0-9_-]+\.json)$/.test(path)) {
+  if (!/^(index\.html|style\.css|(art|engine|schema|studio|app|episodes|journeys|secrets|scenes)\.mjs|packs\/[a-z0-9_-]+\.json)$/.test(path)) {
     res.writeHead(404)
     return res.end()
   }
@@ -24,7 +24,8 @@ const server = createServer((req, res) => {
 
 async function test(browser, base, width) {
   const errors = []
-  const ctx = await browser.newContext({viewport: {width, height: 900}, reducedMotion: 'reduce'})
+  const ctx = await browser.newContext({viewport: {width, height: width<=390?812:900}, reducedMotion: 'reduce',
+    hasTouch:width<=390, isMobile:width<=390&&kind!=='firefox'})
   if (kind === 'chromium' && mode !== 'offline') await ctx.grantPermissions(['clipboard-read', 'clipboard-write'])
   const p = await ctx.newPage()
   p.on('pageerror', e => errors.push(e.message))
@@ -34,8 +35,11 @@ async function test(browser, base, width) {
   const click = selector => p.locator(selector).click()
   const check = async name => {
     assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${width}-${name} overflow`)
+    assert(await p.evaluate(() => !document.querySelector('dialog[open]')||
+      document.querySelector('dialog').scrollWidth<=document.querySelector('dialog').clientWidth+1), `${width}-${name} dialog overflow`)
     if (process.env.SHOTS) {
-      await p.screenshot({path: resolve(process.env.SHOTS, width + '-' + name + '.png'), fullPage: true, animations: 'disabled'})
+      await p.screenshot({path: resolve(process.env.SHOTS, width + '-' + name + '.png'),
+        fullPage:!(await p.locator('dialog[open]').count()), animations: 'disabled'})
     }
   }
   const openSeed = async seed => {
@@ -119,7 +123,56 @@ async function test(browser, base, width) {
   await openSeed('grad')
   await click('[data-pick="1"]')
   await click('.start')
+  assert.match(await p.textContent('.channel'),/大修互助群/)
+  await check('chat')
   await p.keyboard.press('a')
+  assert.match(await p.textContent('.reply'),/独立出版/)
+  assert.match(await p.textContent('.channel'),/排班群/)
+  await click('[data-act="relay"]')
+  await check('pass')
+  if(kind==='chromium'&&mode!=='offline'){
+    await click('#copyBaton')
+    const sent=new URL((await p.evaluate(()=>navigator.clipboard.readText())).split('\n').at(-1))
+    assert.match(sent.hash,/^#relay=v1.4.0~hair~-~0~1$/)
+    if(width===390||width===1280){
+      const other=await browser.newContext({viewport:{width,height:812},hasTouch:width===390,isMobile:width===390})
+      await other.grantPermissions(['clipboard-read','clipboard-write'])
+      const friend=await other.newPage()
+      friend.setDefaultTimeout(9000)
+      friend.on('pageerror',e=>errors.push(e.message))
+      await friend.goto(base+sent.search+sent.hash)
+      await friend.waitForSelector('#accept')
+      if(process.env.SHOTS)await friend.screenshot({path:resolve(process.env.SHOTS,width+'-relay.png'),animations:'disabled'})
+      if(width===390)await friend.tap('#accept')
+      else await friend.click('#accept')
+      await friend.waitForSelector('.runner')
+      assert.equal(await friend.textContent('.game h2'),await p.textContent('.game h2'))
+      assert.equal(await friend.textContent('.stats'),await p.textContent('.stats'))
+      assert.equal(await friend.locator('.back,[data-act="relay"]').count(),0)
+      await friend.click('[data-act="tree"]')
+      assert(await friend.isDisabled('[data-fork="0-1"]'))
+      await friend.click('#close')
+      await friend.click('[data-move="1"]')
+      await friend.reload()
+      await friend.waitForSelector('.runner')
+      await friend.click('[data-act="relay"]')
+      await friend.click('#copyBaton')
+      const next=new URL((await friend.evaluate(()=>navigator.clipboard.readText())).split('\n').at(-1))
+      assert.match(next.hash,/~01~1,2$/)
+      await friend.goto(base+next.search+next.hash)
+      await friend.click('#decline')
+      await friend.click('[data-act="continue"]')
+      assert.match(await friend.textContent('.runner'),/第 2 棒/)
+      await friend.goto(base+next.search+next.hash)
+      await friend.click('#accept')
+      assert.match(await friend.textContent('.runner'),/第 3 棒/)
+      for(let j=2;j<14;j++) await friend.click('[data-move="0"]')
+      await friend.click('[data-move="3"]')
+      assert.match(await friend.textContent('.runner'),/接力完成/)
+      assert.match(await friend.textContent('[data-act="compare"]'),/回传/)
+      await other.close()
+    }
+  }else await click('#close')
   await p.keyboard.press('1')
   await p.reload()
   await p.waitForSelector('.game')
@@ -145,6 +198,12 @@ async function test(browser, base, width) {
   assert(await p.locator('.unlock-box').count() === 1, '首局通关应弹出新解锁奖励盒')
   assert.equal(await p.locator('.identity .counters b').count(),4)
   await check('result')
+  assert.match(await p.textContent('.fresh-stamps'),/正文只有一页/)
+  await click('[data-act="tree"]')
+  assert.equal(await p.locator('.knot').count(),15)
+  assert.equal(await p.locator('.branch.current').count(),15)
+  await check('tree')
+  await click('#close')
 
   // Poster preview & download
   if (kind === 'chromium') {
@@ -197,6 +256,15 @@ async function test(browser, base, width) {
   await click('#rewards')
   await p.waitForSelector('.reward-list')
   await check('rewards')
+  await click('[data-rtab="stamps"]')
+  assert.equal(await p.locator('.stamp.got').count(),3)
+  await click('[data-group="旧物"]')
+  assert.equal(await p.locator('.stamp').count(),36)
+  await p.locator('.stamp summary').first().click()
+  assert.match(await p.textContent('.stamp[open]'),/失败清单/)
+  await check('stamps')
+  await click('[data-group="生涯"]')
+  assert.equal(await p.locator('.stamp').count(),20)
   await click('[data-rtab="skins"]')
   await p.waitForSelector('.skin-grid')
   await click('[data-skin="grad"]')
@@ -208,6 +276,16 @@ async function test(browser, base, width) {
   await click('[data-back="14"]')
   await click('[data-move="1"]')
   assert.equal(await p.textContent('.game h2'),'口袋里的超算')
+  await click('[data-act="tree"]')
+  assert(await p.locator('[data-fork="14-0"].known').count())
+  await click('.skipTree')
+  await click('[data-fork="14-0"]')
+  assert.equal(await p.textContent('.game h2'),'正文见附件')
+  await click('#home')
+  await click('[data-act="lastTree"]')
+  await click('[data-revisit="0"]')
+  assert.equal(await p.textContent('.game h2'),'口袋里的超算')
+  assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('gradsim.v1.meta')).runs),1)
   await click('[data-act="inherit"]')
   assert(await p.inputValue('#memory'))
   await click('[data-act="credits"]')
@@ -221,10 +299,13 @@ async function test(browser, base, width) {
 
   await openSeed('CELL')
   await click('.start')
-  for (let i = 0; i < 4; i++) await click('[data-move="0"]')
+  for(const i of [0,0,1,0,0,0,2]) await click('[data-move="'+i+'"]')
+  await click('[data-act="tree"]')
+  await check('night-tree')
+  assert.match(await p.textContent('#oneChange'),/双线隐藏/)
+  await click('#oneChange')
+  assert.equal(await p.textContent('.game h2'),'旧物来信')
   assert(await p.locator('.resonance').count() === 1, 'CELL 保留双旧物后应显示双线共鸣提示')
-  await click('[data-move="0"]')
-  await click('[data-move="0"]')
   await click('[data-move="3"]')
   assert.equal(await p.textContent('.game h2'), '全楼唯一讲规律的同事')
 
@@ -269,9 +350,26 @@ async function test(browser, base, width) {
   await click('#confirm')
   assert.equal(await p.locator('#memory').count(),0)
   assert.match(await p.textContent('.show-side'),/0\/8/)
+  assert.match(await p.textContent('.explore'),/0\/100/)
   await click('#album')
   assert.equal(await p.locator('article b').count(), 0)
   if(width===390){
+    await p.goto(base+'?seed=GRAD&mode=full&packs=cs#relay=v1.4.0~hair~-~6~1')
+    await p.waitForSelector('.start')
+    assert.equal(await p.locator('#accept').count(),0)
+    await p.goto(base+'?seed=GRAD&mode=full&packs=cs#relay=v1.4.0~espresso,hair~mate~00~2')
+    await click('#accept')
+    await p.reload()
+    await p.waitForSelector('.runner')
+    assert.equal(await p.locator('.back').count(),0)
+    assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('gradsim.v1.meta')).learned.length),0)
+    await p.evaluate(()=>{
+      localStorage.setItem('gradsim.v1.run',JSON.stringify({version:'v1.3.0',mode:'full',seed:'GRAD',roll:0,picked:[1],cards:['hair'],packs:['cs'],moves:[0]}))
+    })
+    await p.goto(base+'?seed=RESTORE')
+    await click('[data-act="continue"]')
+    assert.match(await p.textContent('.game h2'),/显存还差/)
+    assert.equal(await p.locator('.runner').count(),0)
     await p.evaluate(()=>{
       localStorage.setItem('gradsim.v1.run',JSON.stringify({version:'v1.2.2',mode:'full',seed:'OLD',roll:0,picked:[0],packs:['cs'],moves:[0,1,0,0,1,0,1,0]}))
     })
