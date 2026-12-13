@@ -12,7 +12,7 @@ function stripModule(src) {
     .replace(/^export\s+(async\s+function|function|const|let|var)\s/gm, '$1 ')
 }
 
-const files = ['schema.mjs', 'engine.mjs', 'art.mjs', 'studio.mjs', 'app.mjs']
+const files = ['schema.mjs', 'engine.mjs', 'episodes.mjs', 'art.mjs', 'studio.mjs', 'app.mjs']
 const modules = files.map(f => stripModule(read(f)))
 const script = ['"use strict";', 'globalThis.__GRADSIM_PACKS__=' + bundleData + ';', ...modules].join('\n')
 const html = read('index.html')
@@ -25,8 +25,8 @@ if (process.argv.includes('--check')) {
     console.error('GradSim.html 不是最新构建结果，请运行 node build.mjs')
     process.exit(1)
   }
-  console.log('GradSim.html 与源码一致 (' + html.length + ' bytes)')
+  console.log('GradSim.html 与源码一致 (' + Buffer.byteLength(html) + ' bytes)')
 } else {
   writeFileSync(new URL('GradSim.html', import.meta.url), html)
-  console.log('已打包 GradSim.html (' + html.length + ' bytes)')
+  console.log('已打包 GradSim.html (' + Buffer.byteLength(html) + ' bytes)')
 }

@@ -4,6 +4,7 @@ import {execFileSync} from 'node:child_process'
 import {labels, RARE_TALENTS, mergeCatalog, validateCustomEvent, encodeCustom, decodeCustom} from './schema.mjs'
 import {draw, run, book, huntSeed, pickArcs, reqOf} from './engine.mjs'
 import {STUDIO_EXAMPLES} from './studio.mjs'
+import {plays,episode} from './episodes.mjs'
 
 const manifest = JSON.parse(readFileSync(new URL('packs/index.json', import.meta.url), 'utf8'))
 const packsMap = {}
@@ -38,6 +39,30 @@ function stats(effect, min = -3, max = 3) {
 const optionalIds = manifest.packs.filter(p => !p.required).map(p => p.id)
 const fullData = mergeCatalog(manifest, packsMap, optionalIds)
 const fullWithRare = mergeCatalog(manifest, packsMap, optionalIds, RARE_TALENTS.map(t => t.id))
+
+const sideTitles=new Set()
+for(const key of Object.keys(plays)){
+  const outcomes=new Set()
+  for(let i=0;i<81;i++){
+    const choices=Array.from(i.toString(3).padStart(4,'0'),Number)
+    const g=episode(key,choices)
+    assert.equal(g.log.length,4)
+    checkText(...g.ending)
+    assert(episode(key,choices.slice(0,1),'测试旧物').question.includes('测试旧物'))
+    outcomes.add(g.index)
+    sideTitles.add(g.ending[0])
+  }
+  assert.equal(outcomes.size,4)
+}
+assert.equal(sideTitles.size,Object.keys(plays).length*4)
+assert.throws(()=>episode('tutor',[3]))
+assert.throws(()=>episode('missing',[]))
+for(const mentor of fullData.mentors){
+  checkText(mentor.name,mentor.style,mentor.tip,mentor.quote,mentor.reply)
+  stats(mentor.reward)
+  assert(['tools','solo','team','work','social','energy'].includes(mentor.key))
+}
+assert.equal(new Set(fullData.mentors.map(m=>m.id)).size,fullData.mentors.length)
 
 for (const t of fullData.talents) {
   unique(t.id)
@@ -82,7 +107,7 @@ for (const pair of fullData.pairs) {
   checkText(pair.letter, pair.name, pair.story)
 }
 
-// Validate presets in both quick (7-step) and full (12-step) modes
+// Validate presets in both quick (7-step) and full (15-step) modes
 for (const [code, preset] of Object.entries(manifest.presets || {})) {
   assert.match(code, /^[A-Z0-9]{1,12}$/, '无效预设局号 ' + code)
   const sub = mergeCatalog(manifest, packsMap, preset.packs.filter(p => p !== 'core'))
@@ -97,19 +122,19 @@ for (const [code, preset] of Object.entries(manifest.presets || {})) {
   const gradTalent = draw(csData.talents, 'GRADt0', 3)[1]
   assert.equal(run(csData, 'GRAD', gradTalent, [0, 0, 0, 0, 0, 0, 0], {mode: 'quick'}).ending.id, 'review-0')
   assert.equal(run(csData, 'GRAD', gradTalent, [0, 0, 0, 0, 0, 0, 1], {mode: 'quick'}).ending.id, 'gpu-0')
-  assert.equal(run(csData, 'GRAD', gradTalent, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], {mode: 'full'}).ending.id, 'review-0')
+  assert.equal(run(csData, 'GRAD', gradTalent, Array(15).fill(0), {mode: 'full'}).ending.id, 'review-0')
 
   const labTalent = draw(csData.talents, 'LABt0', 3)[0]
   assert.equal(run(csData, 'LAB', labTalent, [0, 0, 0, 0, 0, 0, 3], {mode: 'quick'}).ending.id, 'lost-cat')
-  const labFull = run(csData, 'LAB', labTalent, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], {mode: 'full'})
+  const labFull = run(csData, 'LAB', labTalent, Array(14).fill(0), {mode: 'full'})
   const pairIdx = labFull.event.choices.findIndex(c => c.id === 'lost-cat')
   assert(pairIdx >= 0, 'LAB 完整模式未出现双线来信')
-  assert.equal(run(csData, 'LAB', labTalent, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, pairIdx], {mode: 'full'}).ending.id, 'lost-cat')
+  assert.equal(run(csData, 'LAB', labTalent, [...Array(14).fill(0), pairIdx], {mode: 'full'}).ending.id, 'lost-cat')
 
   const bioData = mergeCatalog(manifest, packsMap, ['biochem'])
   const cellTalent = draw(bioData.talents, 'CELLt0', 3)[0]
   assert.equal(run(bioData, 'CELL', cellTalent, [0, 0, 0, 0, 0, 0, 3], {mode: 'quick'}).ending.id, 'smart-cage')
-  const cellFull = run(bioData, 'CELL', cellTalent, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], {mode: 'full'})
+  const cellFull = run(bioData, 'CELL', cellTalent, Array(14).fill(0), {mode: 'full'})
   assert(cellFull.event.choices.some(c => c.id === 'smart-cage'), 'CELL 完整模式未出现双线来信')
 
   const humData = mergeCatalog(manifest, packsMap, ['humanities'])
@@ -161,14 +186,14 @@ for (const sample of [...STUDIO_EXAMPLES.office, ...STUDIO_EXAMPLES.arc]) {
   assert.equal(decoded.title, sample.title)
   const t0 = draw(fullData.talents, 'STUDIOt0', 3)[0]
   if (decoded.kind === 'office') {
-    const snapFull = run(fullData, 'STUDIO', t0, [0, 0, 0, 0, 0, 0, 0], {mode: 'full', custom: decoded})
+    const snapFull = run(fullData, 'STUDIO', t0, Array(10).fill(0), {mode: 'full', custom: decoded})
     assert.equal(snapFull.event.title, sample.title)
     const snapQuick = run(fullData, 'STUDIO', t0, [0, 0, 0, 0], {mode: 'quick', custom: decoded})
     assert.equal(snapQuick.event.title, sample.title)
   } else {
     const snapFull = run(fullData, 'STUDIO', t0, [], {mode: 'full', custom: decoded})
     assert.equal(snapFull.event.title, sample.title)
-    const fin = run(fullData, 'STUDIO', t0, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], {mode: 'full', custom: decoded})
+    const fin = run(fullData, 'STUDIO', t0, Array(15).fill(0), {mode: 'full', custom: decoded})
     assert.equal(fin.ending.name, sample.choices[0].ending.name)
     assert.equal(fin.ending.custom, true)
   }
@@ -217,7 +242,7 @@ const combos = [
 
 let totalRuns = 0
 for (const combo of combos) {
-  const finalStep = combo.mode === 'quick' ? 6 : 11
+  const finalStep = combo.mode === 'quick' ? 6 : 14
   for (let i = 0; i < combo.count; i++) {
     totalRuns++
     const seed = (combo.name.slice(0, 2).toUpperCase() + i.toString(36).toUpperCase()).slice(0, 12)
@@ -227,12 +252,16 @@ for (const combo of combos) {
     for (let step = 0; step < finalStep; step++) {
       const snap = run(combo.data, seed, talent, moves, {mode: combo.mode})
       if (snap.event.id) drawn.add(snap.event.id)
-      const isOffice = combo.mode === 'quick' ? step >= 4 : (step >= 7 && step <= 9)
-      if (isOffice && snap.event.choices.length === 4) bonusTriggered[combo.mode]++
+      const isOffice = combo.mode === 'quick' ? step >= 4 : (step >= 10 && step <= 12)
+      if (isOffice && snap.event.choices.some(c => c.bonusItemId)) bonusTriggered[combo.mode]++
       moves.push(random(snap.event.choices.length))
     }
     const g = run(combo.data, seed, talent, moves, {mode: combo.mode})
     if (combo.mode === 'full') {
+      assert.equal(g.record.points,g.history.reduce((a,h)=>a+(h.points||0),0))
+      assert.equal(g.perf.grade==='S',g.perf.missed.length===0)
+      assert(g.record.promises>=0 && g.record.promises<=g.record.team)
+      assert(g.record.sleep>=0 && g.record.sleep<=g.record.late)
       if (g.defense) defenseGrades[g.defense.grade]++
       if (g.perf) perfGrades[g.perf.grade]++
     }
@@ -261,7 +290,7 @@ for (const id of ids) {
 }
 const missingEndings = album.filter(e => !seen.has(e.id)).map(e => e.name)
 assert.deepEqual(missingEndings, [], '抽样中未触发下列结局: ' + missingEndings.join(', '))
-assert(perfGrades.S > perfGrades.B, '年终绩效评级分布异常：S 级与 B 级没有拉开')
+assert(perfGrades.S > 0 && perfGrades.A > 0 && perfGrades.S < 7000, '年终绩效评级分布异常')
 assert(perfGrades.B > 0, '年终绩效评级缺少 B 级路线')
 
 const reportMode = process.argv.includes('--report')
@@ -297,13 +326,14 @@ if (reportMode) {
     '<!-- gradsim-check-report -->',
     '### GradSim 自动验题报告',
     '',
+    `- 番外剧场已遍历全部 ${Object.keys(plays).length*81} 条路线，覆盖 ${sideTitles.size} 个结局。`,
     `- **校验结果**：全部通过（${manifest.packs.length} 个扩展包，${fullData.talents.length} 基础天赋 + ${RARE_TALENTS.length} 稀有机制天赋，${fullData.arcs.length} 主线，${fullData.office.length} 职场题，${album.length} 结局）`,
-    `- **双模式模拟**：共 ${totalRuns.toLocaleString()} 局（12 步完整生涯 + 7 步速通），全部 ${seen.size} 种结局均已触发`,
-    `- **职场旧物彩蛋（选项 D）**：完整生涯触发 ${bonusTriggered.full.toLocaleString()} 次 · 速通触发 ${bonusTriggered.quick.toLocaleString()} 次`,
+    `- **双模式模拟**：共 ${totalRuns.toLocaleString()} 局（15 步完整生涯 + 7 步速通），全部 ${seen.size} 种结局均已触发`,
+    `- **可选旧物彩蛋**　完整生涯出现 ${bonusTriggered.full.toLocaleString()} 次 · 速通出现 ${bonusTriggered.quick.toLocaleString()} 次`,
     `- **毕业答辩评级分布（完整生涯）**：优秀 ${defenseGrades.excellent} / 顺利 ${defenseGrades.pass} / 压线 ${defenseGrades.tight}`,
     `- **年终绩效评级分布（完整生涯）**：S 级 ${perfGrades.S} / A 级 ${perfGrades.A} / B 级 ${perfGrades.B}`,
     '',
-    '| 保留物件属性门槛 | 12 步完整生涯达标率 | 7 步速通达标率 |',
+    '| 保留物件属性门槛 | 15 步完整生涯达标率 | 7 步速通达标率 |',
     '|---|---:|---:|',
     ...Object.keys(labels).map(k => `| ${labels[k]} | ${fmtRate(statHits.full, k)} | ${fmtRate(statHits.quick, k)} |`)
   ]
@@ -323,7 +353,7 @@ if (reportMode) {
 } else {
   console.log('扩展包', manifest.packs.length, '基础天赋', fullData.talents.length, '稀有天赋', RARE_TALENTS.length, '主线', fullData.arcs.length, '职场', fullData.office.length, '结局', album.length)
   console.log('模拟局数', totalRuns, '旧物彩蛋触发', bonusTriggered, '答辩评级', defenseGrades, '绩效评级', perfGrades)
-  console.log('12步完整生涯达标率', Object.fromEntries(Object.entries(statHits.full).map(([k, [ok, tot]]) => [k, `${(ok * 100 / tot).toFixed(1)}%`])))
+  console.log('15步完整生涯达标率', Object.fromEntries(Object.entries(statHits.full).map(([k, [ok, tot]]) => [k, `${(ok * 100 / tot).toFixed(1)}%`])))
   console.log('7步速通达标率', Object.fromEntries(Object.entries(statHits.quick).map(([k, [ok, tot]]) => [k, `${(ok * 100 / tot).toFixed(1)}%`])))
   if (process.argv.includes('--examples')) console.table(Object.fromEntries(seen))
   console.log('已覆盖全部', seen.size, '种结局，稀有机制天赋、整活编解码与双模式预设局全部通过')

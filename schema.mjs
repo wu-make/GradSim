@@ -14,8 +14,8 @@ export const STAGES_QUICK = [
 ]
 export const STAGES_FULL = [
   '研一 · 上学期', '研一 · 下学期', '研二 · 上学期',
-  '研二 · 组会季', '研二 · 下学期', '研三 · 开题季',
-  '研三 · 毕业答辩',
+  '研二 · 组会季', '研二 · 下学期', '研三 · 送审前',
+  '答辩 · 第一问', '答辩 · 追问', '答辩 · 最后一问', '求职 · 终面',
   '入职 · 第一天', '入职 · 试用期', '入职 · 关键项目',
   '入职 · 年终绩效',
   '三年后 · 旧物来信'
@@ -65,7 +65,7 @@ export const CAT_SKINS = [
 
 export const ACHIEVEMENTS = [
   {id: 'first_run', name: '顺利出村', desc: '完成任意 1 局模拟', reward: '解锁装扮：学士帽猫'},
-  {id: 'full_clear', name: '三幕过来人', desc: '打完 1 局 12 步完整生涯', reward: '解锁海报印章：三幕全勤'},
+  {id: 'full_clear', name: '三幕过来人', desc: '打完 1 局 15 步完整生涯', reward: '解锁海报印章「三幕全勤」'},
   {id: 'excellent_grad', name: '优秀毕业生', desc: '在毕业答辩获得「优秀毕业」评级', reward: '解锁装扮：护目镜猫'},
   {id: 'bonus_twice', name: '抽屉里全是宝', desc: '单局触发 2 次职场金色「选项 D」', reward: '解锁装扮：墨镜猫'},
   {id: 'first_pair', name: '暗号对上了', desc: '首次解锁任意双线隐藏结局', reward: '解锁海报印章：双线破壁'},
@@ -108,6 +108,7 @@ export function mergeCatalog(manifest, packsMap, optionalIds, unlockedRareIds = 
     activePacks: active,
     activeSet,
     presets: manifest.presets || {},
+    mentors: packsMap.core.mentors,
     talents,
     arcs,
     office,

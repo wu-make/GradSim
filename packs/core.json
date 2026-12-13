@@ -1,5 +1,13 @@
 {
   "id": "core",
+  "mentors": [
+    {"id":"free","name":"林老师","style":"放养派","quote":"我在出差。你先给自己开个组会。","key":"solo","goal":2,"tip":"独立保留两件旧物","reward":{"work":1,"energy":1},"reply":"飞机落地了。刚看完你发的三版，按你选的那版来。"},
+    {"id":"draft","name":"顾老师","style":"改稿派","quote":"最后改一版，我这次是认真的。","key":"work","goal":6,"tip":"答辩前攒够 6 点成果","reward":{"work":1,"cash":1},"reply":"我把第十二版改回第一版了。版面费从组里走。"},
+    {"id":"team","name":"许老师","style":"新晋导师","quote":"你是我第一届学生。毕业流程咱俩谁先弄懂谁教谁。","key":"team","goal":1,"tip":"至少交给同门接手一件旧物","reward":{"social":2},"reply":"刚跟师弟演练完。明天那道追问，你们俩猜对了。"},
+    {"id":"clock","name":"唐老师","style":"准点派","quote":"六点以后别发论文，我也有下班的权利。","key":"energy","goal":4,"tip":"答辩前保留 4 点精力","reward":{"cash":1,"work":1},"reply":"昨天我按时接到了小孩，今天有空陪你试讲。"},
+    {"id":"maker","name":"周老师","style":"实干派","quote":"先别讲愿景。有没有人愿意拿去用？","key":"tools","goal":1,"tip":"留下至少一件带职场彩蛋的旧物","reward":{"cash":2},"reply":"有家公司要看演示。我替你把免费试用那一行划掉了。"},
+    {"id":"senior","name":"谢老师","style":"退休倒计时","quote":"我们俩明年都要走，别给下一届留谜语。","key":"social","goal":7,"tip":"答辩前攒够 7 点人缘","reward":{"energy":2},"reply":"他们照着你的记录交接完了。最后一次组会，改成聚餐。"}
+  ],
   "talents": [
     {
       "id": "hair",

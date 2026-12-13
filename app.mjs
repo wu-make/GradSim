@@ -3,7 +3,8 @@ import {
   RARE_TALENTS, DOUBLE_TALENT_UNLOCK, CAT_SKINS, ACHIEVEMENTS,
   normalizePackIds, mergeCatalog, decodeCustom, encodeCustom
 } from './schema.mjs'
-import {apply, draw, run, book, huntSeed, reqOf} from './engine.mjs'
+import {apply, draw, run, book, huntSeed, reqOf, advisor, profile, memories, memoryOf} from './engine.mjs'
+import {plays, episode} from './episodes.mjs'
 import {icon, catScene} from './art.mjs'
 import {defaultStudioDraft, wireStudio} from './studio.mjs'
 
@@ -44,7 +45,7 @@ const incomingMode = query.get('mode')
 const today = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10).replaceAll('-', '')
 const url = 'https://github.com/wu-make/GradSim'
 const site = 'https://wu-make.github.io/GradSim/'
-const version = 'v1.2.2'
+const version = 'v1.3.0'
 const dialog = $('dialog')
 const storageKey = 'gradsim.v1'
 
@@ -65,6 +66,9 @@ const savedMeta = read(storageKey + '.meta', {})
 const meta = {
   ach: Array.isArray(savedMeta.ach) ? savedMeta.ach.filter(id => ACHIEVEMENTS.some(a => a.id === id)) : [],
   skin: CAT_SKINS.some(s => s.id === savedMeta.skin) ? savedMeta.skin : 'default',
+  extras: Array.isArray(savedMeta.extras)?[...new Set(savedMeta.extras.filter(x=>/^(tutor|desk)-[0-3]$/.test(x)))]:[],
+  learned: memories.filter(m=>Array.isArray(savedMeta.learned)&&savedMeta.learned.includes(m.id)).map(m=>m.id),
+  lastItem: typeof savedMeta.lastItem==='string'?savedMeta.lastItem.slice(0,30):'',
   runs: Number.isInteger(savedMeta.runs) ? savedMeta.runs : 0
 }
 
@@ -117,6 +121,7 @@ if (incomingPacks !== null) {
 }
 
 let seed = safeSeed(incoming) ? incoming : fresh()
+let memory='', lockedCards=null
 let roll = 0, picked = [0], moves = [], playing = false
 let data = mergeCatalog(manifest, catalog.packs, activePacks, unlockedRareIds())
 let studioDraft = read(storageKey + '.studio', null) || defaultStudioDraft('office')
@@ -132,6 +137,7 @@ function rebuildData() {
 
 const deck = () => draw(data.talents, seed + 't' + roll, 3)
 const selectedTalents = () => {
+  if(playing && lockedCards)return lockedCards
   const d = deck()
   const maxPick = hasDoubleTalent() ? 2 : 1
   const clean = picked.filter(i => i >= 0 && i < d.length).slice(0, maxPick)
@@ -141,8 +147,6 @@ const selectedTalents = () => {
 
 function packQuery() {
   const sorted = [...activePacks].sort()
-  const def = [...defaultPackIds].sort()
-  if (sorted.length === def.length && sorted.every((v, i) => v === def[i])) return ''
   return sorted.length ? sorted.join(',') : 'core'
 }
 
@@ -153,25 +157,174 @@ function shareBase() {
   return site
 }
 
-function challengeUrl() {
-  const params = new URLSearchParams({seed})
-  const pq = packQuery()
-  if (pq) params.set('packs', pq)
-  if (mode === 'quick') params.set('mode', 'quick')
-  return site + '?' + params.toString()
+function challengeUrl(compare=false) {
+  const params = new URLSearchParams({seed,mode,packs:packQuery()})
+  const hash = compare ? '#duel='+[version,selectedTalents().map(t=>t.id).join(','),memory||'-',moves.join('')].join('~') : ''
+  return site+'?'+params.toString()+hash
+}
+
+function parseDuel(hash) {
+  if(!hash.startsWith('#duel=')||hash.length>180) return null
+  const [v,ids,rec,path,...rest]=hash.slice(6).split('~')
+  if(v!==version||rest.length||!ids||!path||!/^[0-6]+$/.test(path)||path.length!==getStages(mode).length)return null
+  const cards=ids.split(',').map(id=>fullData.talents.find(t=>t.id===id))
+  if(cards.length>2||!cards.every(Boolean)||new Set(cards).size!==cards.length)return null
+  if(rec!=='-'&&!memories.some(m=>m.id===rec))return null
+  try{
+    const g=run(data,seed,cards,Array.from(path,Number),{mode,memory:rec})
+    if(!g.ending)return null
+    return {hash,game:g,seed,mode,packs:packQuery()}
+  }catch{return null}
+}
+let duel=parseDuel(location.hash)
+function sameDuel(){
+  return duel&&duel.seed===seed&&duel.mode===mode&&duel.packs===packQuery()&&!customEvent
+}
+function clearDuel(){
+  duel=null
+  if(location.hash.startsWith('#duel=')){
+    try {history.replaceState(null,'',location.pathname+location.search)} catch{}
+  }
+}
+function reportHtml(g) {
+  const p=profile(g)
+  const r=g.record
+  const other=sameDuel()?duel.game:null
+  let vs=''
+  if(other){
+    const comparable=g.history.map(h=>[h,other.history.find(x=>x.key===h.key)]).filter(([,x])=>x)
+    const common=comparable.filter(([h,x])=>h.action===x.action)
+    const first=comparable.find(([h,x])=>h.action!==x.action)?.[0]
+    const line=(label,x,y)=>'<div><span>'+label+'</span><b>'+esc(x)+'</b><b>'+esc(y)+'</b></div>'
+    vs=`<section class="versus"><h3>你们有 ${common.length} / ${comparable.length} 道同题选得一样</h3>
+      ${line('同局对照','你','好友')}${line('结局',g.ending.name,other.ending.name)}
+      ${statKeys.map(k=>line(labels[k],g.stats[k],other.stats[k])).join('')}
+      ${first?'<small>第一次选得不同 · '+esc(first.title)+'</small>':''}</section>`
+  }
+  const keyMoments=g.history.filter(h=>h.points===2).map(h=>h.stage)
+  const reason=g.perf?.missed.length?'<div class="report-note">错过 S 级的原因 · '+esc(g.perf.missed.join('，'))+'</div>':''
+  return `<section class="identity">
+    <div class="ident-top">${icon(p.iconId)}<div><small>人生鉴定书　/　${esc(seed)}</small><h3>${p.name}</h3></div></div>
+    <p>${p.quote}</p>
+    <div class="counters">${p.counts.map(([key,n])=>'<div><b>'+n+'</b><small>'+key+'</small></div>').join('')}</div>
+    ${g.mode==='full'?'<div class="report-note">'+esc(g.mentor.name)+(r.mentorOK?'兑现了约定':'的约定未完成')+' · 答辩 '+r.points+'/6 · '+(r.interview?'终面出彩':'正常录用')+'<br>'+(keyMoments.length?'拿到加分的环节 · '+keyMoments.join('、'):'三轮答辩均拿到基础分')+'</div>':''}
+    ${reason}
+  </section>${vs}`
+}
+
+function panelForMentor(g){
+  const {mentor:m,record:r,step}=g
+  if(g.mode==='quick'||g.ending)return ''
+  let line=step<6?m.tip+'，可获'+Object.entries(m.reward).map(([k,v])=>labels[k]+' +'+v).join('、'):step<=8?'答辩 '+r.points+' / 6 · 5 分优秀，4 分通过，3 分压线':step<13?'终面'+(r.interview?'出彩':'正常录用')+' · 试用期可以还清人情':'年终评级已定，最后一次调整来信属性'
+  if(step===9)line='答辩 '+r.points+' / 6 · '+g.defense.badge
+  if(step===12)line='评级前的最后一题，点此查看 S 级条件'
+  if(step===14)line='来信已经寄到，选一封，或过自己的日子。'
+  const msg=step===0?'「'+m.quote+'」':step<6?'导师约定':step<=8?(r.mentorOK?'约定达成':'未达约定'):step===9?'毕业评语':'职场手记'
+  return `<button class="mentor" data-act="mentor">
+    <span class="avatar">${icon(({free:'kite',draft:'quote',team:'chat',clock:'cup',maker:'bag',senior:'field'})[m.id])}</span>
+    <span><b>${esc(m.name)} · ${esc(m.style)}</b>　${esc(msg)}<small>${esc(line)}</small></span>
+    <span class="debt">欠觉 ${r.sleep}　人情 ${r.promises}　ⓘ</span></button>`
+}
+function explain(g) {
+  const m=g.mentor
+  popup(`<h2>${esc(m.name)} · ${esc(m.style)}</h2><p>「${esc(m.quote)}」</p>
+  <h3>毕业前的约定</h3><p>${esc(m.tip)}。第一问开始时检查，达成后得到${changes(m.reward,base)}，最后一问还能用到导师批注。</p>
+  <h3>欠觉与人情</h3><p>精力为 0 时继续消耗，欠一晚觉，存款最多扣 1 点。选增加精力的行动能补一晚。委托同门接手旧物，记一次人情。答辩和面试有机会各还一次，试用期可一次还清。</p>
+  <h3>怎样拿到绩效 S？</h3><p>评级前精力至少 2，欠觉和人情都已还清。成果到 10、人缘到 11、或用过两次旧物彩蛋，满足其中一项。同时需要终面出彩或用过职场彩蛋。评级在年终选择前结算。</p>`)
+}
+
+let side=null
+function episodeModal(){
+  const {key,actions,item}=side
+  const {play,score,ending,question,log,index}=episode(key,actions,item)
+  if(ending){
+    const slot=key+'-'+index
+    if(!meta.extras.includes(slot)){
+      meta.extras.push(slot)
+      save(storageKey+'.meta',meta)
+      const teaser=$('.show-side')
+      if(teaser)teaser.innerHTML=icon('studio')+' 番外剧场　'+meta.extras.length+'/8 ↗'
+    }
+  }
+  popup(`<h2>${play.name}</h2>
+  <div class="episodeBanner">${icon(play.icon)}<span>番外　${ending?'终章':(actions.length+1)+' / 4'}</span>
+  ${play.labels.map((k,i)=>'<b>'+k+' '+score[i]+'</b>').join('')}</div>
+  ${log.length?'<div class="echo">'+esc(log.at(-1).echo)+'</div>':''}
+  ${ending?`<h3 class="side-title">${esc(ending[0])}</h3><p>${esc(ending[1])}</p>
+    <div class="actions"><button class="plain" id="again">再演一次</button><button class="cta" id="sendSide">邀请好友演 ↗</button></div>`:
+    `<p>${esc(question)}</p>${play.scenes[actions.length].map(([label,,a,b],i)=>`<button class="choice" data-actside="${i}"><i>${'ABC'[i]}</i><span>${esc(label)}<small>${[a,b].map((x,j)=>play.labels[j]+(x>0?' +':' ')+x).join(' · ')}</small></span></button>`).join('')}`}
+  <div class="after">${log.length?'<button id="undoSide">↶ 改写上一步</button>':''}<button id="sideList">番外剧场 · ${meta.extras.length}/8</button></div>`,true)
+  for(const b of dialog.querySelectorAll('[data-actside]'))b.onclick=()=>{actions.push(Number(b.dataset.actside));episodeModal()}
+  $('#sideList').onclick=showTheatre
+  if(log.length)$('#undoSide').onclick=()=>{actions.pop();episodeModal()}
+  if(ending){
+    $('#again').onclick=()=>{actions.length=0;episodeModal()}
+    $('#sendSide').onclick=()=>copy('来演一次《'+play.name+'》\n'+site+'?play='+key)
+  }
+}
+function startSide(key){
+  side={key,actions:[],item:meta.lastItem||'交接笔记'}
+  episodeModal()
+}
+function showTheatre(){
+  popup(`<h2>番外剧场　${meta.extras.length}/8</h2><p>每部四次选择。上一局留下的旧物，也会出现在戏里。关掉剧场可回到主线。</p>
+  ${Object.entries(plays).map(([key,p])=>`<button class="choice theatre" data-side="${key}">${icon(p.icon)}<span>${p.name}<small>${p.subtitle}</small></span></button>
+    ${p.ends.map(([name,story],i)=>meta.extras.includes(key+'-'+i)?'<details><summary>'+esc(name)+'</summary><p>'+esc(story)+'</p></details>':'').join('')}`).join('')}`)
+  for(const b of dialog.querySelectorAll('[data-side]'))b.onclick=()=>startSide(b.dataset.side)
+}
+function contributors(){
+  const stories=[...fullData.arcs,...fullData.office,...fullData.pairs].filter(e=>e.author)
+  popup(`<h2>投稿纪念墙</h2><p>每一条署名投稿收录后，都会在这里留下故事、作者和试玩入口。</p>
+    ${stories.map((e,i)=>`<article><div><b>${esc(e.title||e.name)}</b><small>　@${esc(e.author)}</small></div><button class="hunt" data-credit="${i}">去体验 ↗</button></article>`).join('')||'<div class="focus">首席编剧的座位还空着。你遇到过比双向审稿更离谱的事吗？</div>'}
+    <div class="actions"><a href="${url}/issues/new?template=story.yml" class="plain" target="_blank" rel="noopener">去 GitHub 投稿</a><button class="cta" id="authorPlay">写个故事</button></div>`)
+  $('#authorPlay').onclick=()=>openStudio()
+  for(const b of dialog.querySelectorAll('[data-credit]'))b.onclick=()=>{
+    const e=stories[b.dataset.credit]
+    dialog.close()
+    activePacks=optionalPacks.map(p=>p.id)
+    rebuildData()
+    if(e.needs||fullData.arcs.includes(e)){
+      const goal=all.find(x=>x.id===(e.needs?e.id:e.id+'-0'))
+      reset(huntSeed(data,goal,mode),goal)
+    }else{
+      reset()
+      customEvent={...e,kind:'office',pack:e._pack,_custom:true}
+      render()
+    }
+  }
 }
 
 let saved = read(storageKey + '.run', null)
+// Preserve the choices made before the original single-step defense. The
+// three new questions have no equivalents in a 1.2 career.
+function migrateRun(old) {
+  if(!/^v1\.2\.\d+$/.test(old?.version)||!Array.isArray(old.moves)||!Array.isArray(old.picked))return old
+  const quick=old.mode==='quick'
+  if(old.moves.length>=(quick?7:12))return null
+  const d=mergeCatalog(manifest,catalog.packs,old.packs,unlockedRareIds())
+  const before=draw(d.talents,old.seed+'t'+old.roll,3)
+  const talents=old.picked.map(i=>before[i])
+  const updated=[]
+  for(const [i,n] of old.moves.slice(0,6).entries()){
+    const state=run(d,old.seed,talents,updated,{mode:old.mode})
+    const next=state.event.choices.findIndex((c,j)=>(c.slot??String(j))===String(n))
+    if(next<0)throw new Error('旧版选择无法匹配')
+    updated.push(next)
+  }
+  return {...old,version,moves:updated,cards:talents.map(t=>t.id),migrated:old.moves.length>6}
+}
+try{saved=migrateRun(saved)}catch{saved=null}
 function valid(r) {
   if (!r || r.version !== version || !safeSeed(r.seed) || !Number.isInteger(r.roll) || r.roll < 0 || r.roll > 10000 ||
       !Array.isArray(r.picked) || !r.picked.length || r.picked.length > 2 || !r.picked.every(n => [0, 1, 2].includes(n)) ||
-      !Array.isArray(r.moves) || r.moves.length > 12 || !r.moves.every(n => Number.isInteger(n) && n >= 0 && n <= 6)) return false
+      !Array.isArray(r.moves) || r.moves.length > getStages(r.mode).length || !r.moves.every(n => Number.isInteger(n) && n >= 0 && n <= 6)) return false
   try {
     const pks = Array.isArray(r.packs) ? normalizePackIds(manifest, r.packs) : defaultPackIds
     const m = r.mode === 'quick' ? 'quick' : 'full'
     const d = mergeCatalog(manifest, catalog.packs, pks, unlockedRareIds())
-    const dk = draw(d.talents, r.seed + 't' + r.roll, 3)
-    run(d, r.seed, r.picked.map(i => dk[i]), r.moves, {mode: m})
+    if(!Array.isArray(r.cards)||r.cards.length!==r.picked.length||new Set(r.cards).size!==r.cards.length||!r.cards.every(id=>d.talents.some(t=>t.id===id)))return false
+    if(r.memory&&!meta.learned.includes(r.memory))return false
+    run(d,r.seed,r.cards.map(id=>d.talents.find(t=>t.id===id)),r.moves,{mode:m,memory:r.memory})
     return true
   } catch { return false }
 }
@@ -182,9 +335,13 @@ function resume() {
   mode = saved.mode === 'quick' ? 'quick' : 'full'
   activePacks = Array.isArray(saved.packs) ? normalizePackIds(manifest, saved.packs) : [...defaultPackIds]
   rebuildData()
+  lockedCards=saved.cards.map(id=>data.talents.find(t=>t.id===id))
+  memory=saved.memory||''
+  duel=saved.duel?parseDuel(saved.duel):null
   target = all.find(e => e.id === saved.target) || null
   customEvent = null
   playing = true
+  if(saved.migrated)notify('保留校园经历，从新版答辩继续')
 }
 
 function appearance() {
@@ -237,6 +394,9 @@ $('#home').innerHTML = icon('hair') + 'GradSim'
 
 function reset(s = fresh(), goal = null, keepCustom = false) {
   playing = false
+  lockedCards=null
+  memory=''
+  if(s!==seed||goal)clearDuel()
   seed = s
   roll = 0
   picked = [0]
@@ -250,7 +410,7 @@ function reset(s = fresh(), goal = null, keepCustom = false) {
       try { history.replaceState(null, '', location.pathname + location.search) } catch {}
     }
   }
-  if (!keepCustom && manifest.presets?.[s]?.packs && !goal) {
+  if (!keepCustom && manifest.presets?.[s]?.packs && !goal && !duel) {
     activePacks = normalizePackIds(manifest, manifest.presets[s].packs)
     rebuildData()
   }
@@ -273,13 +433,17 @@ $('#settings').onclick = () => {
     save(storageKey + '.prefs', prefs)
   }
   $('#clear').onclick = () => {
-    popup(`<h2>清空图鉴、成就和存档？</h2><p>已收集的 ${found.length} 个结局、${meta.ach.length} 个成就、最近一局和造梗草稿都会删除。此操作无法撤销。</p><div class="actions"><button class="plain" id="cancel">取消</button><button class="cta" id="confirm">确认清空</button></div>`)
+    popup(`<h2>清空图鉴、成就和存档？</h2><p>已收集的 ${found.length} 个结局、${meta.ach.length} 个成就、番外、回忆、最近一局和造梗草稿都会删除。此操作无法撤销。</p><div class="actions"><button class="plain" id="cancel">取消</button><button class="cta" id="confirm">确认清空</button></div>`)
     $('#cancel').onclick = () => dialog.close()
     $('#confirm').onclick = () => {
       found.length = 0
       meta.ach.length = 0
       meta.skin = 'default'
       meta.runs = 0
+      meta.extras=[]
+      meta.learned=[]
+      meta.lastItem=''
+      side=null
       saved = null
       studioDraft = defaultStudioDraft('office')
       save(storageKey, [])
@@ -298,11 +462,12 @@ $('#guide').onclick = () => {
   const presetLinks = Object.entries(manifest.presets || {}).map(([code, p]) =>
     `<button type="button" class="chip" data-preset="${code}"><b>${code}</b> ${esc(p.label)}</button>`).join('')
   popup(`<h2>怎么玩？</h2>
-  <p><b>完整生涯（12 步三幕，推荐）</b>：研途收集 3 件旧物并决定去留 → 参加「毕业答辩」拿评级奖励 → 入职闯过 3 道职场关（带对口旧物触发金色选项 D）→ 凭「年终绩效」冲刺补齐门槛 → 三年后选来信结局。</p>
+  <p><b>完整生涯 · 15 步</b>　先看导师的约定，再决定三件旧物要自己留、放下，还是交同门接手。三轮答辩共 6 分，5 分优秀。终面之后进入职场，三年后回一封信。</p>
+  <p>点导师卡查看绩效规则。完成一局会留下一段回忆，下一局可选一段带去答辩。番外剧场的 8 个结局另算。按 A–F 或 1–6 做选择。</p>
   <p><b>经典速通（7 步）</b>：2 件旧物 + 2 道职场题，适合一两分钟快速刷图鉴。</p>
   <p><b>奖励机制</b>：精力归 0 再耗精力会因熬夜买外卖扣 1 点存款；收集满 3 / 6 / 10 / 15 个结局会逐步解锁稀有金色机制天赋和「双天赋开局」；完成成就还能给首页和海报的像素猫换装。</p>
   <details><summary>日常巅峰结局怎么算？</summary><p>完整生涯门槛：成果 8、精力 7、存款 6、人缘 7（速通模式分别为 6、6、5、6）。取达标属性中最高一项，均未达标也有普通生活结局。</p></details>
-  <h3>同题挑战</h3><p>输入相同局号就能抽到相同的题。每日一局按北京时间零点更新。</p>
+  <h3>同题挑战</h3><p>同局号、模式和题库会遇到相同的校园事件。职场题随旧物而变。好友对照链接包含局号、天赋、回忆和选择，双方完成后对比共同题目。每日一局按北京时间零点更新。</p>
   <div class="preset-row">${presetLinks}</div>
   <form><input aria-label="局号" maxlength="12" pattern="[A-Za-z0-9]{1,12}" required value="${seed}"><button class="plain">按局号开局</button></form>`)
   for (const btn of dialog.querySelectorAll('[data-preset]')) {
@@ -475,6 +640,9 @@ function openStudio(preload = null) {
     },
     onPlay: ev => {
       grantAch('studio_maker')
+      clearDuel()
+      lockedCards=null
+      memory=''
       customEvent = ev
       if (ev.pack && ev.pack !== 'core' && !activePacks.includes(ev.pack)) {
         activePacks = normalizePackIds(manifest, [...activePacks, ev.pack])
@@ -513,17 +681,18 @@ function changes(effect, stats) {
   const overwork = stats.energy === 0 && (effect.energy || 0) < 0
   const combined = overwork ? {...effect, cash: (effect.cash || 0) - 1} : effect
   const next = apply(stats, combined)
-  const pills = Object.keys(effect).map(k => {
+  const pills = Object.keys(combined).map(k => {
     const diff = next[k] - stats[k]
     return diff ? '<span class="' + (diff > 0 ? 'plus' : 'minus') + '">' + labels[k] + ' ' + (diff > 0 ? '+' : '−') + Math.abs(diff) + '</span>' : ''
   }).filter(Boolean)
-  if (overwork) pills.push('<span class="minus">过劳 存款 −1</span>')
+  if (overwork) pills.push('<span class="minus">欠觉 +1</span>')
   return pills.join('') || '属性不变'
 }
 
 const arrow = '<span aria-hidden="true">→</span>'
 
 async function makeCardUrl(g) {
+  const persona=profile(g)
   const canvas = document.createElement('canvas')
   canvas.width = 1080
   canvas.height = 1350
@@ -547,7 +716,12 @@ async function makeCardUrl(g) {
   const art = new Image()
   art.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(catScene(mood, meta.skin).replace('<svg ', '<svg width="604" height="352" '))
   await art.decode()
-  ctx.drawImage(art, 238, 42, 604, 352)
+  ctx.drawImage(art, 539, 71, 460, 268)
+  line('GRADSIM   /   人生鉴定书',72,120,32,violet,445)
+  line(persona.name,70,212,55,ink,440)
+  line(persona.counts.slice(0,2).map(([k,n])=>k+' '+n+' 次').join('    '),74,282,29,ink,425)
+  rect(68,350,939,52,gold)
+  line(persona.quote,85,385,27,ink,900)
 
   rect(66, 434, 962, 850, ink)
   rect(54, 422, 962, 850, ink)
@@ -561,17 +735,17 @@ async function makeCardUrl(g) {
       ? 'GradSim    /    ★ 双线隐藏 #' + pad(idx + 1)
       : 'GradSim    /    结局 #' + pad(idx + 1) + ' · ' + modeLabel
   line(tagText, 106, 510, 32, violet)
-  if (isSpecial || g.defense?.grade === 'excellent' || g.perf?.grade === 'S') {
-    const stamp = g.ending.custom ? '好友整活' : g.ending.kind === 'pair' ? 'SSR 隐藏' : g.perf?.grade === 'S' ? '绩效 S' : '优秀毕业'
+  if (isSpecial || g.defense?.grade === 'excellent' || g.perf?.grade === 'S' || g.mode==='full') {
+    const stamp = g.ending.custom ? '好友整活' : g.ending.kind === 'pair' ? '双线破壁' : g.perf?.grade === 'S' ? '绩效 S' : g.defense?.grade==='excellent'?'优秀毕业':'三幕全勤'
     rect(822, 474, 136, 44, gold)
     line(stamp, 840, 505, 24, ink, 114)
   }
 
   line(g.ending.name, 106, 616, Math.min(72, 840 / Math.max(1, g.ending.name.length)))
 
-  const bodySize = g.ending.story.length > 105 ? 31 : 35
-  const lineStep = g.ending.story.length > 105 ? 46 : 54
-  let y = 702, row = ''
+  const bodySize = g.ending.story.length > 105 ? 28 : 35
+  const lineStep = g.ending.story.length > 105 ? 40 : 51
+  let y = 682, row = ''
   ctx.font = 'bold ' + bodySize + 'px "Microsoft YaHei","PingFang SC",sans-serif'
   for (const ch of g.ending.story) {
     if (ctx.measureText(row + ch).width > 840 && !'。，！？、」'.includes(ch)) {
@@ -619,7 +793,7 @@ async function saveCard(g) {
 function customBanner(inGame = false) {
   if (!customEvent) return ''
   const by = customEvent.author ? ` · 编剧 ${esc(customEvent.author)}` : ''
-  const targetStep = mode === 'quick' ? 4 : 7
+  const targetStep = mode === 'quick' ? 4 : 10
   const when = customEvent.kind === 'arc' ? '开局第一幕触发' : `入职第一天（第 ${targetStep + 1} 步）触发`
   const jump = inGame && customEvent.kind === 'office' && moves.length < targetStep
     ? '<button type="button" class="mini" data-act="jumpcustom">直达本题 →</button>' : ''
@@ -649,25 +823,29 @@ function home() {
       <span class="check">${on ? '✓' : ''}</span><b>${esc(p.short)}</b><small>${catalog.packs[p.id].arcs.length} 主线</small></button>`
   }).join('')
   const doubleOn = hasDoubleTalent()
+  const coach=advisor(data,seed,customEvent)
+  const extra=mode==='full'&&!customEvent&&meta.learned.length?`<label class="memory">带一段回忆<select id="memory"><option value="">这次空手出发</option>${memories.filter(m=>meta.learned.includes(m.id)).map(m=>'<option value="'+m.id+'" '+(memory===m.id?'selected':'')+'>'+m.name+' · '+m.text+'</option>').join('')}</select></label>`:''
   const currentDeck = deck()
   const activePicks = picked.filter(i => i >= 0 && i < currentDeck.length)
 
   return `<section class="hero">
-  <div class="intro"><span class="badge">★　三幕生涯 · 多学科共创</span>
+  <div class="intro"><span class="badge">★　新学期 · 导师来信</span>
   <h1>研究生<span class="slash"> / </span>打工人<br><em>求生模拟器</em></h1>
-  <p>从研一、毕业答辩到职场年终，带走旧物，收一封迟到的来信。</p></div>
+  <p>师门里欠下的人情，毕业后还得还。</p></div>
   <div class="scene">${catScene('idle', meta.skin)}</div></section>
   <section class="panel lobby">
   ${customBanner(false)}
+  ${sameDuel()?'<div class="duel-banner">好友的答卷已封存 · 结局揭晓后对答案<button data-act="leaveDuel">退出对照 ×</button></div>':''}
   ${!customEvent && saved && saved.moves.length < getStages(saved.mode).length ? '<button data-act="continue" class="continue">↳ 继续上次的模拟 · ' + getStages(saved.mode)[saved.moves.length] + '　' + saved.seed + ' →</button>' : ''}
   ${target ? '<div class="focus">图鉴线索　' + esc(target.hint) + '</div>' : ''}
   <div class="mode-bar">
     <div class="seg mode-seg">
-      <button type="button" class="${mode === 'full' ? 'on' : ''}" data-mode="full">完整生涯 · 12 步 <small>含答辩与年终奖</small></button>
-      <button type="button" class="${mode === 'quick' ? 'on' : ''}" data-mode="quick">经典速通 · 7 步</button>
+      <button type="button" class="${mode === 'full' ? 'on' : ''}" data-mode="full">完整生涯 · 15 步</button>
+      <button type="button" class="${mode === 'quick' ? 'on' : ''}" data-mode="quick">速通 · 7 步</button>
     </div>
-    <button type="button" class="reward-teaser" data-act="openrewards">${esc(nextRewardHint())}</button>
+    <button type="button" class="show-side" data-act="theatre">${icon('studio')} 番外剧场　${meta.extras.length}/8 ↗</button>
   </div>
+  ${mode==='full'?`<div class="dispatch"><div class="avatar">${icon('chat')}</div><div><b>${esc(coach.name)} · ${esc(coach.style)}</b><span>「${esc(coach.quote)}」</span></div><small>${esc(coach.tip)}</small></div>`:''}
   <div class="row pack-head"><h2><i>01</i> 选学科题库 <small>含通用研途 · ${data.arcs.length} 主线 / ${totalEndings} 结局</small></h2>
   <button data-act="allpacks" class="reroll">${allOn ? '仅玩通用' : '全选方向'}</button></div>
   <div class="packs">${packChips}</div>
@@ -675,11 +853,12 @@ function home() {
   <button data-act="roll" class="reroll"><b>⟳</b> 换一批</button></div>
   <div class="cards">${currentDeck.map((t, i) => `<button data-pick="${i}" aria-pressed="${activePicks.includes(i)}" class="talent ${t.rare ? 'rare' : ''}">
   ${icon(t.id)}<strong>${esc(t.name)}${t.rare ? '<span class="rtag">★ 稀有</span>' : ''}</strong><span class="radio"></span><span class="desc">${esc(t.text)}</span><span class="effects">${changes(t.effect, base)}${t.perk ? '<span class="perk-pill">' + esc(t.perk) + '</span>' : ''}</span></button>`).join('')}</div>
+  ${extra}
   <div class="launch">
   <button class="cta start" data-act="start">${customEvent ? '开始整活局' : seed === today() ? '开始今日挑战' : mode === 'full' ? '开始完整生涯' : '开始速通模拟'} ${arrow}</button>
   <button class="plain daily" data-act="daily">${seed === today() ? '切换随机局' : '每日一局'} <small>${seed === today() ? '↻' : today().slice(4, 6) + '/' + today().slice(-2)}</small></button>
   </div>
-  </section>`
+  </section><div class="below"><button data-act="openrewards">${esc(nextRewardHint())}</button><button data-act="credits">投稿纪念墙 ↗</button></div>`
 }
 
 function handleEndingProgress(g) {
@@ -688,7 +867,7 @@ function handleEndingProgress(g) {
   lastRunEndingKey = key
   recentUnlocks = []
 
-  if (g.ending.custom) {
+  if (customEvent) {
     beep([523, 659, 784, 1047])
     return
   }
@@ -700,7 +879,17 @@ function handleEndingProgress(g) {
     save(storageKey, found)
     newEnding = true
   }
-  meta.runs = (meta.runs || 0) + 1
+  if(!saved?.completed) meta.runs++
+  if(saved){
+    saved.completed=true
+    save(storageKey+'.run',saved)
+  }
+  meta.lastItem=g.items.find(item=>item.kept)?.path.item||''
+  const token=memoryOf(g)
+  if(!meta.learned.includes(token.id)){
+    meta.learned.push(token.id)
+    recentUnlocks.push('回忆「'+token.name+'」已放进抽屉，下局可带走。')
+  }
   const newAchs = []
   grantAch('first_run', newAchs)
   if (g.mode === 'full') grantAch('full_clear', newAchs)
@@ -728,9 +917,7 @@ function handleEndingProgress(g) {
 
   if (newEnding || recentUnlocks.length) {
     beep([523, 659, 784, 1047])
-    notify(recentUnlocks.length ? '解锁了新奖励！' : ('新结局已收录' + (persistent ? '' : ' · 仅本次有效')))
-  } else if (g.ending.custom) {
-    beep([523, 659, 784, 1047])
+    if(!persistent)notify('本机无法保存 · 仅本次有效')
   }
 }
 
@@ -743,7 +930,7 @@ function game(g) {
   }
 
   const actTitle = act === 1 ? '第一幕 · 研途岁月' : act === 2 ? '第二幕 · 职场闯关' : '第三幕 · 命运回响'
-  const milestoneSteps = g.mode === 'full' ? new Set([6, 10]) : new Set()
+  const milestoneSteps = g.mode === 'full' ? new Set([6, 9, 13]) : new Set()
   const timeline = `<div class="progress">${Array.from({length: totalSteps}, (_, i) =>
     `<span class="${i <= step ? 'on' : ''} ${milestoneSteps.has(i) ? 'mile' : ''}"></span>`).join('')}</div>`
 
@@ -776,7 +963,7 @@ function game(g) {
   const progressText = ending
     ? (ending.custom ? '好友整活结局' : '已收集 ' + found.length + ' / ' + all.length)
     : step === finalStepIdx ? '选择你的结局'
-      : event.milestone ? event.milestone
+      : event.milestone ? (step<=8?'满分 6 分':step===9?'求职现场':'最后冲刺')
         : step < arcCount ? '收集旧物'
           : step < arcCount * 2 ? '决定去留'
             : `已达标 ${earned.length} / ${items.filter(i => i.kept).length || items.length}`
@@ -797,10 +984,10 @@ function game(g) {
   ].filter(Boolean).join('') : ''
 
   const unlockBox = ending && recentUnlocks.length
-    ? `<div class="unlock-box"><b>🎉 本局新解锁奖励</b><ul>${recentUnlocks.map(x => `<li>${esc(x)}</li>`).join('')}</ul><button type="button" class="mini" data-act="openrewards">去换装 / 查看奖励 →</button></div>` : ''
+    ? `<details class="unlock-box"><summary>★ 新解锁 ${recentUnlocks.length} 项 · 展开奖励</summary><ul>${recentUnlocks.map(x => `<li>${esc(x)}</li>`).join('')}</ul><button type="button" class="mini" data-act="openrewards">去换装 / 查看奖励 →</button></details>` : ''
 
   const inventoryHtml = !ending && items.length ? `<aside class="inv-wrap">
-    <div class="inv-head"><b>随身旧物与来信进度</b><small>保留并达标后，三年后解锁专属来信</small></div>
+    <div class="inv-head"><b>随身旧物</b><small>留下并达标，${mode==='quick'?'一年':'三年'}后可以回信</small></div>
     <div class="inv-grid">${items.map(item => {
       const {path: p, id, kept} = item
       const {stat, min} = reqOf(p, g.mode, g.hasTailor)
@@ -812,7 +999,7 @@ function game(g) {
       return `<div class="inv-card ${kept === false ? 'dropped' : ok ? 'earned' : ''}">
         <div class="inv-top"><b>${esc(p.item)}</b><span>${kept === false ? '已放下' : ok ? '✓ 已达标' : `${labels[stat]} ${cur}/${min}`}</span></div>
         ${kept !== false ? `<div class="inv-bar"><i style="width:${pct}%"></i></div>` : ''}
-        <small>${kept === false ? '不再触发来信' : ok ? '三年后可回信' : `还差 ${min - cur} 点${labels[stat]}`}${kept !== false && hasHook ? (hookUsed ? ' · ✓ 职场已派上用场' : ' · 职场有彩蛋') : ''}</small>
+        <small>${kept === false ? '不再触发来信' : ok ? (kept?'已满足条件':'还需保留') : `还差 ${min - cur} 点${labels[stat]}`}${kept !== false && hasHook ? (hookUsed ? ' · ✓ 职场已派上用场' : ' · 职场有彩蛋') : ''}</small>
       </div>`
     }).join('')}</div>
     ${activePairs.length ? `<div class="resonance">★ 双线共鸣！手上的两件旧物对上了暗号，保留到底将解锁隐藏来信</div>` : ''}
@@ -821,7 +1008,7 @@ function game(g) {
   const stepBadge = event._custom
     ? '★ 整活特供'
     : event.milestone
-      ? '★ 阶段大考 · ' + esc(event.milestone)
+      ? '★ ' + esc(event.milestone)
       : event.from
         ? '旧物 · ' + esc(event.from)
         : step === finalStepIdx
@@ -834,22 +1021,26 @@ function game(g) {
   <div class="row"><h2>${ending ? '人生结算' : stageName}</h2><small>${ending ? (g.mode === 'full' ? '完整生涯 FIN' : '速通 FIN') : `${actTitle} · ${pad(step + 1)} / ${pad(totalSteps)}`}</small></div>
   ${timeline}
   <div class="stats">${statBoxes}</div>
+  ${panelForMentor(g)}
   ${echoStrip}
   <section class="panel game ${ending ? 'result' : ''}">
   <div class="mascot">${esc(progressText)} ${icon(ending ? 'hair' : event.milestone ? 'money' : step < arcCount * 2 ? 'bag' : step < finalStepIdx ? 'cup' : 'chat')}</div>
   ${ending ? `
   <span class="badge">${endingBadge}</span>${ending.author ? `<span class="etag">${ending.custom ? '编剧 · ' : '梗源 @'}${esc(ending.author)}</span>` : ''}${runBadges}
   <h2>${esc(ending.name)}</h2><p>${esc(ending.story)}</p>
-  ${unlockBox}
+  ${reportHtml(g)}
+  ${!customEvent?`<div class="duo"><button data-act="compare">${icon('chat')} 发给好友对答案 ↗</button><button data-act="inherit">${icon('field')} 带回忆重开 ↗</button></div>`:''}
   <div class="actions"><button class="plain" data-act="card">保存结局图</button><button class="plain" data-act="share">复制战报</button><button class="plain" data-act="retry">同局重玩</button><button class="cta" data-act="new">新开一局 ${arrow}</button></div>
+  ${unlockBox}
   <div class="after"><button data-act="collection">还有 ${all.length - found.length} 个结局待发现 ↗</button><button data-act="openrewards">奖励与装扮 (${meta.ach.length}/${ACHIEVEMENTS.length}) ↗</button><button data-act="openstudio">我也写个梗 ↗</button><a href="${url}" target="_blank" rel="noopener">★ GitHub Star</a></div>
-  <h3>这一路你做了什么？</h3>
+  <div class="below"><button data-act="theatre">去演番外 · 换你当导师 →</button><button data-act="credits">投稿纪念墙 ↗</button></div>
+  <details class="journey"><summary>回到某一步，改写结局</summary>
   ${trace.map(i => `<button class="history" data-back="${i}"><small>${esc(history[i].stage)}</small> ${esc(history[i].label)} <b>↶ 改写</b></button>`).join('')}
-  ` : `
+  </details>` : `
   <span class="badge">${stepBadge}</span>${packTag}${authorTag}
   <h2>${esc(event.title)}</h2><p>${esc(event.text)}</p>
   ${event.milestoneReward ? `<div class="mile-reward">🎁 阶段奖励已发放：${esc(event.milestoneReward)}</div>` : ''}
-  ${event.choices.map((c, i) => `<button class="choice ${c.special || i === 3 && step < finalStepIdx && !event.milestone ? 'special' : ''}" data-move="${i}" ${c.reason ? 'disabled' : ''}><i>${choiceLetters[i]}</i><span>${esc(c.label)}<small>${esc(c.item ? '获得旧物「' + c.item + '」· 留到毕业解锁职场彩蛋与来信' : c.note || '')}</small></span>
+  ${event.choices.map((c, i) => `<button class="choice ${c.special || i === 3 && step < finalStepIdx && !event.milestone ? 'special' : ''}" data-move="${i}" ${c.reason ? 'disabled' : ''}><i>${choiceLetters[i]}</i><span>${esc(c.label)}<small>${esc(c.item ? '获得「' + c.item + '」 · '+ labels[reqOf(c,mode,g.hasTailor).stat]+' ≥ '+reqOf(c,mode,g.hasTailor).min+(bonusLookup.has(c.pathId)?' · 职场彩蛋':'') : c.note || '')}</small></span>
     <span class="effects">${c.effect ? changes(c.effect, stats) : esc(c.reason || (c.custom ? '整活结局' : found.includes(c.id) ? '已收录' : '未收录'))}</span></button>`).join('')}
   `}</section>
   ${inventoryHtml}
@@ -863,28 +1054,42 @@ function renderNavBadges() {
 }
 
 function render() {
-  const g = playing ? run(data, seed, selectedTalents(), moves, {mode, custom: customEvent}) : null
+  if(playing&&!lockedCards)lockedCards=selectedTalents()
+  const g = playing ? run(data, seed, selectedTalents(), moves, {mode, custom: customEvent,memory}) : null
   if (playing && !customEvent) {
-    saved = {version, mode, seed, roll, picked: [...picked], packs: [...activePacks], moves: [...moves], target: target?.id}
+    saved = {version, mode, seed, roll, memory, completed: !!(moves.length && saved?.completed), cards:lockedCards.map(t=>t.id),duel:sameDuel()?duel.hash:null, picked: [...picked], packs: [...activePacks], moves: [...moves], target: target?.id}
     save(storageKey + '.run', saved)
   }
   try { sessionStorage.setItem(storageKey + '.open', playing && !customEvent ? seed : '') } catch {}
   $('#app').innerHTML = (g ? game(g) : home()) + `<footer><button data-act="challenge" title="复制同题链接">${customEvent ? '复制整活链接 ↗' : '局号 <b>' + seed + '</b> · 邀请同玩 ↗'}</button>
     <a href="${url}" target="_blank" rel="noopener">★ GitHub　${version}</a></footer>`
   renderNavBadges()
-
+  if($('#memory'))$('#memory').onchange=e=>{memory=e.target.value}
   $('#app').onclick = async e => {
     const btn = e.target.closest('button')
     if (!btn || btn.disabled) return
     const d = btn.dataset
     beep([d.back !== undefined ? 392 : 523])
+    if(d.act==='mentor')return explain(g)
+    if(d.act==='theatre')return showTheatre()
+    if(d.act==='credits')return contributors()
+    if(d.act==='leaveDuel'){clearDuel();render();return}
+    if(d.act==='compare')return copy('我在 GradSim 留了一份答卷，玩完再看看我们从哪一步分岔。\n'+challengeUrl(true))
+    if(d.act==='inherit'){
+      const next=memoryOf(g)
+      mode='full'
+      reset()
+      memory=next.id
+      render()
+      return
+    }
     if (d.act === 'collection') return $('#album').click()
     if (d.act === 'openrewards') return renderRewardsModal()
     if (d.act === 'openstudio') return openStudio()
     if (d.act === 'remix') return openStudio(customEvent)
     if (d.act === 'exitcustom') return reset(fresh(), null, false)
     if (d.act === 'jumpcustom') {
-      const targetStep = mode === 'quick' ? 4 : 7
+      const targetStep = mode === 'quick' ? 4 : 10
       if (customEvent?.kind === 'office' && moves.length < targetStep) {
         while (moves.length < targetStep) moves.push(0)
         render()
@@ -909,9 +1114,11 @@ function render() {
         const token = await encodeCustom(customEvent)
         return copy(`GradSim 整活局 ｜${tNames} →「${g.ending.name}」\n${g.ending.story}\n点开玩同一条整活剧情：\n${shareBase()}#custom=${token}`)
       }
-      return copy(`GradSim ｜${tNames} →「${g.ending.name}」\n${g.ending.story}\n同题挑战 · ${version} 局号 ${seed}，你会怎么选？\n${challengeUrl()}`)
+      return copy(`GradSim ｜${profile(g).name} · ${tNames} →「${g.ending.name}」\n${g.ending.story}\n同题挑战 · ${version} 局号 ${seed}，你会怎么选？\n${challengeUrl()}`)
     }
     if (d.mode) {
+      clearDuel()
+      memory=''
       mode = d.mode === 'quick' ? 'quick' : 'full'
       prefs.mode = mode
       save(storageKey + '.prefs', prefs)
@@ -919,6 +1126,7 @@ function render() {
       return
     }
     if (d.act === 'allpacks') {
+      clearDuel()
       activePacks = activePacks.length === optionalPacks.length ? [] : optionalPacks.map(p => p.id)
       prefs.packs = [...activePacks]
       save(storageKey + '.prefs', prefs)
@@ -928,6 +1136,7 @@ function render() {
       return
     }
     if (d.pack) {
+      clearDuel()
       const id = d.pack
       activePacks = activePacks.includes(id) ? activePacks.filter(x => x !== id) : normalizePackIds(manifest, [...activePacks, id])
       prefs.packs = [...activePacks]
@@ -989,6 +1198,8 @@ async function loadHashCustom() {
   const token = location.hash.slice(8)
   try {
     const ev = await decodeCustom(token)
+    lockedCards=null
+    memory=''
     customEvent = ev
     if (ev.pack && ev.pack !== 'core' && !activePacks.includes(ev.pack)) {
       activePacks = normalizePackIds(manifest, [...activePacks, ev.pack])
@@ -1015,4 +1226,6 @@ if (!loadedCustom) {
         performance.getEntriesByType('navigation')[0]?.type === 'reload') resume()
   } catch {}
   render()
+  if(!playing && Object.hasOwn(plays,query.get('play')))startSide(query.get('play'))
+  if(location.hash.startsWith('#duel=')&&!duel)notify('对照链接已失效，仍可按局号游玩')
 }

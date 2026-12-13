@@ -55,7 +55,9 @@ node check.mjs
 
 ## 自动检查与浏览器测试
 
-提交 PR 后，GitHub Actions 会自动运行 `node check.mjs` 和 Playwright 浏览器测试，并把数值平衡与新结局复现局号贴到 PR 评论里。
+提交 PR 后，GitHub Actions 会自动运行 `node check.mjs` 和 Playwright 浏览器测试。同仓库 PR 会收到验题评论，从 fork 提交时可以看工作流摘要。
+
+完整生涯的普通局会按局号调整选项位置，物件编号只看原始 JSON 顺序。复现时请写清局号、模式、勾选的题库、天赋、回忆和选择顺序。调整数值后可以运行 `node test/strategy.mjs`，对照 3,000 个固定局号下的三种玩法。
 
 如果改了前端界面，可以在本地跑一遍浏览器测试：
 
